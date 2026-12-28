@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "lims-simulation: Client-Side TB Genomics LIMS Simulation"
+message: "If you use or adapt this LIMS simulation or its v1 contract validation logic, please cite it using the metadata below."
+type: software
+authors:
+  - given-names: "Muhamad"
+    family-names: "Nawawi"
+    affiliation: "Research Center for Care and Control of Infectious Disease (RC3ID), Universitas Padjadjaran"
+repository-code: "https://github.com/mnawawii/lims-simulation"
+url: "https://mnawawii.github.io/lims-simulation/"
+license: "MIT"
+version: "1.0.0"
+date-released: "2026-12-28"
+keywords:
+  - "LIMS"
+  - "biobanking"
+  - "Mycobacterium tuberculosis"
+  - "data contracts"
+  - "bioinformatics"
+abstract: >-
+  Zero-dependency static client-side Laboratory Information Management System (LIMS)
+  simulation on 100% synthetic data supporting 9x9 cryobox tracking, freeze-thaw logs,
+  Samplesheet v1 CSV export, schema-validated Batch Results Manifest v1 JSON/CSV import,
+  audit trails, and deterministic Researcher-role ID masking. Research use only.
