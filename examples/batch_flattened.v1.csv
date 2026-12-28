@@ -1,0 +1,4 @@
+sample_id,batch_id,qc_status,qc_reasons,dr_type,resistant_drugs,het_flag_count,main_lineage,sub_lineage,cluster_id,nearest_neighbour_snp_distance,nearest_neighbour_id,report_path
+S-26-0003,LIMS-CSV-DEMO-01,PASS,,RR-TB,RIF,0,lineage4,lineage4.9,CLUST-01,3,S-26-0004,reports/S-26-0003_report.html
+S-26-0004,LIMS-CSV-DEMO-01,PASS,,Susceptible,,0,lineage4,lineage4.9,CLUST-01,3,S-26-0003,reports/S-26-0004_report.html
+S-26-0006,LIMS-CSV-DEMO-01,WARN,LOW_MEAN_DEPTH,HR-TB,INH,1,lineage2,lineage2.2.1,,18,,reports/S-26-0006_report.html

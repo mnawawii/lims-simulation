@@ -1,0 +1,19 @@
+name: Contract & Masking Unit Tests
+
+on:
+  push:
+    branches: [main, 'phase-*']
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run zero-dependency LIMS contract & masking tests
+        run: node --test tests/test_lims_contracts.mjs

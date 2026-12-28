@@ -1,76 +1,987 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LIMS Sampel — Simulasi</title>
-<meta name="description" content="Simulasi LIMS manajemen sampel laboratorium dengan data fiktif. Pengguna bisa mendaftarkan sampel, menempatkan aliquot di peta kotak, mengambil dan mengembalikan tabung, mencari, dan melihat riwayat.">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet"><style>
-:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}*{box-sizing:border-box}
-body{margin:0;background:#f3f7f8;color:#10272f;font:15px 'IBM Plex Sans',system-ui,sans-serif}
-#app{display:flex;min-height:100vh}nav{width:220px;flex:none;background:#fff;border-right:1px solid #dbe5e7;padding:20px 12px;display:flex;flex-direction:column;gap:4px}
-nav b{font-size:20px;color:#0b6464;padding:0 12px 16px}nav button{display:flex;gap:10px;align-items:center;border:0;text-align:left;color:#10272f;font-weight:400}nav button.on{background:#d9efec;color:#07504f;font-weight:600}nav small{margin-top:auto;padding:12px;color:#4a626a}
-main{flex:1;min-width:0}header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:14px 28px;background:#fff;border-bottom:1px solid #dbe5e7}header input{width:340px;max-width:100%}
-#v{padding:24px 28px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:26px}h2{margin:0 0 12px;font-size:17px}.m{color:#4a626a}
-section{background:#fff;border:1px solid #dbe5e7;border-radius:12px;padding:20px;overflow-x:auto}
-button,input,select{font:inherit;min-height:44px;border-radius:8px;border:1px solid #8fa6ad;background:#fff;color:#10272f;padding:0 12px;min-width:0}
-button{cursor:pointer;border-color:#0b6464;color:#0b6464;font-weight:600;padding:0 18px}.p{background:#0b6464;color:#fff}.d{border-color:#8f1d23;color:#8f1d23}
-label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:#4a626a}.f{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:12px;margin-bottom:12px}
-.bar{display:flex;gap:10px;flex-wrap:wrap}.two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}.half{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px;align-items:start}
-.s{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.s strong{display:block;font-size:30px}
-table{width:100%;border-collapse:collapse}th{font-weight:400;font-size:13px;color:#4a626a}td,th{text-align:left;padding:11px 8px 11px 0;border-bottom:1px solid #dbe5e7}td button{min-height:32px;padding:0 8px;border:0;text-decoration:underline;white-space:nowrap}
-.pill{border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap}
-.g{display:grid;grid-template-columns:repeat(9,minmax(34px,1fr));gap:5px}.g button{padding:0;font-size:13px;border-color:#8fa6ad;color:#4a626a}
-.g .Utuh{background:#0b6464;color:#fff}.g .sisa{background:#1f4e9c;color:#fff}.g .Diambil,.g .baru{background:#ffd166;color:#10272f}
-.login{margin:auto;width:380px;max-width:100%}
-@media(max-width:820px){#app{display:block}nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px}nav b,nav small{display:none}nav button{white-space:nowrap}header,#v{padding:14px}.two,.half,.f{grid-template-columns:minmax(0,1fr)}.s{grid-template-columns:1fr 1fr}}
-</style></head><body><div id="app"></div>
-<script>
-const JENIS={Plasma:'PLS',Swab:'SWB',DNA:'DNA','Darah EDTA':'WB'},KEY='lims-sim-1';
-const $=i=>document.getElementById(i),E=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-let D,role='',page='Beranda',sel='',draft=null,box='BOX-PLS-001',msg='';
-const now=()=>new Date().toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'});
-const live=()=>D.s.flatMap(s=>s.a.map(a=>({s,a,id:s.id+'-A'+a.n}))).filter(x=>x.a.st!='Habis');
-function slots(j,n){const used=new Set(live().map(x=>x.a.box+x.a.pos)),out=[];for(let b=1;out.length<n;b++){const k='BOX-'+JENIS[j]+'-00'+b;for(let i=0;i<81&&out.length<n;i++){const p='ABCDEFGHI'[i/9|0]+(i%9+1);if(!used.has(k+p))out.push({box:k,pos:p})}}return out}
-function add(d){const id='S-26-'+String(D.s.length+1).padStart(4,'0');D.s.push({...d,id,d:new Date().toDateString(),a:slots(d.jenis,d.n).map((p,i)=>({...p,n:i+1,vol:d.vol,st:'Utuh',ft:0}))});log(id,'Registrasi dan penyimpanan '+d.n+' tabung');return id}
-function log(id,t){D.log.unshift({w:now(),id,t,o:role||'Sistem'})}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
-function reset(){D={s:[],log:[]};['Plasma','Swab','DNA','Plasma','Darah EDTA','Plasma'].forEach((j,i)=>add({nama:'Pasien Contoh '+(i+1),jenis:j,ref:'',n:4,vol:500}));save()}
-try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!D||!D.s)reset();
-const NAV={'Beranda':'M3 11l9-8 9 8v10H3z','Registrasi':'M12 5v14M5 12h14','Penyimpanan':'M5 3h14v18H5zM5 10h14','Ambil & kembali':'M4 8h14l-4-4M20 16H6l4 4','Pencarian':'M10 4a6 6 0 110 12 6 6 0 010-12zm5 11l5 5','Permintaan':'M6 3h12v18H6zM9 8h6M9 12h6','Laporan':'M5 20V10M12 20V4M19 20v-7','Pengaturan':'M4 7h16M4 17h16M9 4v6M15 14v6'};
-const btn=(t,a,c='')=>`<button class="${c}" data-a="${a}">${t}</button>`,soon=(t,c='')=>btn(t,'soon',c),bar=(...b)=>`<div class="bar">${b.join('')}</div>`;
-const card=(x,t)=>`<section>${t?`<h2>${t}</h2>`:''}${x}</section>`,head=(t,s='')=>`<div><h1>${t}</h1><span class="m">${s}</span></div>`;
-const PILL={Utuh:['#d9efec','#07504f','●'],'Ada sisa':['#dfe8f8','#163c7c','◐'],Diambil:['#ffe8ad','#4d3800','↗'],Habis:['#e8eced','#33474e','○'],Menunggu:['#ffe8ad','#4d3800','…'],Aktif:['#d9efec','#07504f','●']};
-const pill=k=>`<span class="pill" style="background:${PILL[k][0]};color:${PILL[k][1]}">${PILL[k][2]} ${k}</span>`;
-const tab=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(c=>`<tr>${c.map(x=>`<td>${PILL[x]?pill(x):x}</td>`).join('')}</tr>`).join('')||'<tr><td class="m">Belum ada data.</td></tr>'}</table>`;
-const inp=(l,i,v='',t='text')=>`<label>${l}<input id="${i}" type="${t}" value="${E(v)}"></label>`;
-const find=id=>D.s.flatMap(s=>s.a.map(a=>({s,a,id:s.id+'-A'+a.n}))).find(x=>x.id==id);
-const L='ABCDEFGHI';
-function grid(k,neu=[]){const at={};live().filter(x=>x.a.box==k).forEach(x=>at[x.a.pos]=x);let o='';for(let i=0;i<81;i++){const p=L[i/9|0]+(i%9+1),x=at[p],n=neu.some(q=>q.box==k&&q.pos==p);o+=`<button class="${n?'baru':x?(x.a.st=='Ada sisa'?'sisa':x.a.st):''}" ${x?`data-a="pick:${x.id}" title="${x.id}"`:''}>${p} ${n?'＋':x?PILL[x.a.st][2]:''}</button>`}return `<div class="g">${o}</div>`}
-function actions(x){const a=x.a;if(role=='Peneliti'||a.st=='Habis')return '';return a.st=='Diambil'?`<div class="f" style="--n:1">${inp('Volume dipakai (µL)','use',100,'number')}</div>${btn('Kembalikan tabung','ret','p')}`:`<div class="f" style="--n:1">${inp('Tujuan','tujuan','Ekstraksi DNA')}${inp('Peminta','minta','Peneliti Contoh')}</div>${btn('Ambil tabung','take','p')}`}
-const info=x=>tab(['Info','Isi'],[['Status',x.a.st],['Lokasi',x.a.st=='Habis'?'Sudah kosong':x.a.box+' · '+x.a.pos],['Sisa',x.a.vol+' µL'],['Beku-cair',x.a.ft+' kali']]);
-function hasil(q){return tab(['Tabung','Jenis','Status','Lokasi'],D.s.flatMap(s=>s.a.map(a=>[s.id+'-A'+a.n,s.jenis,a.st,a.st=='Habis'?'—':a.box+' '+a.pos])).filter(r=>r.join(' ').toLowerCase().includes(q.toLowerCase())).map(r=>[btn(r[0],'open:'+r[0]),...r.slice(1)]))}
-let query='';
-const V={
-Beranda(){const l=live(),o=l.filter(x=>x.a.st=='Diambil');return head('Beranda')+`<div class="s">${[['Masuk hari ini',D.s.filter(s=>s.d==new Date().toDateString()).length],['Belum dikembalikan',o.length],['Menunggu persetujuan',2],['Tabung tersimpan',l.length]].map(c=>`<section><span class="m">${c[0]}</span><strong>${c[1]}</strong></section>`).join('')}</div>`+bar(btn('Daftarkan sampel','go:Registrasi','p'),btn('Ambil atau kembalikan','go:Ambil & kembali'),soon('Stok opname'))+card(tab(['Aliquot','Status','Lokasi'],o.map(x=>[btn(x.id,'open:'+x.id),x.a.st,x.a.box+' '+x.a.pos])),'Perlu ditindaklanjuti')},
-Registrasi(){if(role=='Peneliti')return card('Peran Peneliti hanya dapat melihat data.');if(draft){const p=slots(draft.jenis,draft.n),ks=[...new Set(p.map(x=>x.box))];return head('Tempatkan tabung','Langkah 2 dari 3')+`<div class="two"><div>${ks.map(k=>card(grid(k,p),'FRZ01 / Rak 2 / '+k)).join('')}</div>${card(tab(['Aliquot','Posisi'],p.map((x,i)=>['A'+(i+1),x.pos]))+'<p>Taruh tabung di posisi ＋, lalu konfirmasi.</p>'+bar(btn('Konfirmasi tersimpan','ok','p'),btn('Ubah data','back'),soon('Cetak label')),'Posisi tujuan')}</div>`}
-return head('Daftarkan sampel','Langkah 1 dari 3. ID sampel dibuat otomatis. Gunakan data fiktif.')+card(`<div class="f">${inp('Nama pasien','nama','Pasien Contoh')}${inp('Tanggal lahir','tl','01/01/1990')}${inp('Alamat','alamat','Alamat contoh')}${inp('Jenis kelamin','jk','Perempuan')}</div>`,'Identitas pasien (akses terbatas)')+card(`<div class="f" style="--n:3"><label>Jenis sampel<select id="jenis">${Object.keys(JENIS).map(j=>`<option>${j}</option>`).join('')}</select></label>${inp('Kondisi','kondisi','Baik')}${inp('Jumlah aliquot (1–10)','n',4,'number')}${inp('Volume per aliquot (µL)','vol',500,'number')}${inp('Nomor rujukan (opsional)','ref')}${inp('Jenis pemeriksaan','periksa','PCR')}</div>`,'Sampel dan pemeriksaan')+bar(btn('Simpan dan pilih posisi','next','p'),soon('Tolak sampel','d'),soon('Impor Excel'))},
-Penyimpanan(){const ks=[...new Set([...Object.values(JENIS).map(j=>'BOX-'+j+'-001'),...live().map(x=>x.a.box)])],x=find(sel);return head(box,'Freezer dan kotak')+bar(...ks.map(k=>btn(k,'box:'+k,k==box?'p':'')))+bar(...['Utuh','Ada sisa','Diambil'].map(pill))+`<div class="two">${card(grid(box))}${x&&x.a.box==box?card(info(x)+'<br>'+actions(x)+' '+btn('Lihat riwayat','open:'+x.id),x.a.pos+' · '+x.id):card('Ketuk tabung untuk melihat detail.')}</div>`},
-'Ambil & kembali'(){const x=find(sel);return `<div class="login">${head('Ambil tabung')}<br><div class="f" style="--n:1">${inp('Ketik ID aliquot','fid',sel||'S-26-0001-A1')}</div>${btn('Cari tabung','find')}<br><br>${x?card(info(x)+'<br>'+actions(x),x.id):''}</div>`},
-Pencarian(){return head('Pencarian')+`<input id="q" aria-label="Cari" placeholder="ID, jenis, status, atau lokasi" value="${E(query)}">`+`<section id="r">${hasil(query)}</section>`},
-Detail(){const x=find(sel),s=x.s;return head(x.id,s.jenis+' · '+(role=='Peneliti'?'identitas disembunyikan':E(s.nama)))+bar(soon('Cetak label'),soon('Catat hasil ekstraksi'),soon('Koreksi data'),soon('Ajukan pemusnahan','d'))+`<div class="half">${card(info(x)+'<br>'+actions(x),'Aliquot')}${card(tab(['Waktu','Aksi','Oleh'],D.log.filter(r=>r.id==x.id||r.id==s.id).map(r=>[r.w,E(r.t),r.o])),'Riwayat')}</div>`},
-Permintaan(){return head('Permintaan sampel','Contoh tampilan. Identitas pasien tidak ditampilkan kepada peneliti.')+card(tab(['Nomor','Peminta','Isi','Status'],[['R-014','Peneliti 1','Plasma, 3','Menunggu'],['R-013','Peneliti 2','DNA, 8','Aktif']]),'Daftar permintaan')+bar(soon('Kirim permintaan','p'))},
-Laporan(){const c={};live().forEach(x=>c[x.s.jenis]=(c[x.s.jenis]||0)+1);return head('Laporan')+bar(btn('Inventaris','go:Laporan','p'),soon('Riwayat aktivitas'),soon('Ekspor Excel'))+card(tab(['Jenis','Tabung'],Object.entries(c)),'Inventaris')},
-Pengaturan(){return head('Pengaturan','Contoh tampilan')+`<div class="half">${card(tab(['Jenis','Aliquot','Simpan'],[['Plasma',4,'−80 °C'],['Swab',4,'−70 °C'],['DNA',2,'−20 °C']])+'<br>'+soon('Tambah jenis'),'Jenis sampel')}${card(tab(['Nama','Peran','Status'],[['Petugas 1','Petugas Lab','Aktif'],['Supervisor 1','Supervisor','Aktif'],['Peneliti 1','Peneliti','Aktif']])+'<br>'+soon('Tambah pengguna'),'Pengguna')}</div>`+bar(btn('Atur ulang data contoh','reset','d'))}};
-function draw(){const note=msg?`<section role="status">${E(msg)}</section>`:'';if(!role){$('app').innerHTML=`<main style="display:flex;padding:20px"><div class="login">${note}${card('<p class="m">Pilih peran untuk demo. Seluruh data fiktif.</p>'+bar(btn('Petugas Lab','in:Petugas Lab','p'),btn('Peneliti','in:Peneliti')),'Masuk ke LIMS Sampel')}</div></main>`;return}
-$('app').innerHTML=`<nav><b>LIMS Sampel</b>${Object.entries(NAV).map(([n,d])=>`<button class="${n==page?'on':''}" data-a="go:${n}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${d}"/></svg>${n}</button>`).join('')}<small>${role}<br>Data contoh</small></nav><main><header><input id="top" aria-label="Cari ID" placeholder="Cari ID sampel atau aliquot"><span class="m">${new Date().toLocaleDateString('id-ID',{dateStyle:'full'})} ${btn('Ganti pengguna','out')}</span></header><div id="v">${note}${V[page]()}</div></main>`}
-document.addEventListener('input',e=>{if(e.target.id=='q'){query=e.target.value;$('r').innerHTML=hasil(query)}});
-document.addEventListener('change',e=>{if(e.target.id=='top'){query=e.target.value;page='Pencarian';draft=null;draw()}});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const [k,v]=b.dataset.a.split(':');msg='';
-const cur=()=>{const [s,n]=sel.split('-A');return D.s.find(x=>x.id==s).a[n-1]};
-if(k=='in'){role=v;page='Beranda'}if(k=='out'){role='';draft=null}if(k=='go'){page=v;draft=null;if(v=='Ambil & kembali')sel=''}if(k=='pick')sel=v;if(k=='soon')msg='Bagian ini baru berupa tampilan di simulasi.';if(k=='find'){const q=$('fid').value.trim().toUpperCase();if(find(q))sel=q;else{sel='';msg='ID tidak ditemukan. Contoh: S-26-0001-A1'}}if(k=='box')box=v;if(k=='open'){sel=v;page='Detail'}
-if(k=='reset'){reset();msg='Data contoh sudah diatur ulang.'}
-if(k=='next'){const d={nama:$('nama').value.trim(),jenis:$('jenis').value,n:+$('n').value,vol:+$('vol').value,ref:$('ref').value.trim(),tl:$('tl').value,alamat:$('alamat').value,jk:$('jk').value,kondisi:$('kondisi').value};if(d.nama&&Number.isInteger(d.n)&&d.n>0&&d.n<=10&&d.vol>0)draft=d;else{msg='Lengkapi nama, jumlah aliquot 1–10, dan volume lebih dari 0.';const t=document.createElement('section');t.textContent=msg;$('v').prepend(t);msg='';return}}
-if(k=='back')draft=null;
-if(k=='ok'){const id=add(draft);box=slots(draft.jenis,0)&&D.s[D.s.length-1].a[0].box;draft=null;page='Penyimpanan';msg=id+' tersimpan.';save()}
-if(k=='take'){const a=cur();a.st='Diambil';log(sel,'Diambil: '+$('tujuan').value+' ('+$('minta').value+')');save()}
-if(k=='ret'){const a=cur(),u=+$('use').value;if(!(u>=0&&u<=a.vol))msg='Volume terpakai harus antara 0 dan '+a.vol+' µL.';else{a.vol-=u;a.ft++;a.st=a.vol?'Ada sisa':'Habis';log(sel,(a.vol?'Dikembalikan':'Habis')+', terpakai '+u+' µL, sisa '+a.vol+' µL');save()}}
-draw();scrollTo(0,0)});
-draw();
-</script></body></html>
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LIMS Sampel TB — Simulasi Terhubung Kontrak v1</title>
+  <meta name="description" content="Simulasi LIMS manajemen sampel laboratorium dengan data sintetis yang terhubung ke pipeline genomik Mycobacterium tuberculosis melalui Samplesheet v1 dan Batch Results Manifest v1.">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f3f7f8;
+      color: #10272f;
+      font: 15px/1.45 'IBM Plex Sans', system-ui, sans-serif;
+    }
+    #app { display: flex; min-height: 100vh; }
+    nav {
+      width: 232px;
+      flex: none;
+      background: #fff;
+      border-right: 1px solid #dbe5e7;
+      padding: 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    nav b { font-size: 20px; color: #0b6464; padding: 0 12px 16px; }
+    nav button {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      border: 0;
+      text-align: left;
+      color: #10272f;
+      font-weight: 400;
+      background: transparent;
+    }
+    nav button.on { background: #d9efec; color: #07504f; font-weight: 600; }
+    nav small { margin-top: auto; padding: 12px; color: #4a626a; }
+    main { flex: 1; min-width: 0; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 28px;
+      background: #fff;
+      border-bottom: 1px solid #dbe5e7;
+    }
+    header input { width: 320px; max-width: 100%; }
+    .ruo-banner {
+      background: #fff8e1;
+      border-bottom: 1px solid #e6c675;
+      color: #4d3800;
+      padding: 8px 28px;
+      font-size: 13px;
+    }
+    .ruo-banner strong { font-weight: 600; }
+    #v { padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+    h1 { margin: 0; font-size: 26px; }
+    h2 { margin: 0 0 12px; font-size: 17px; }
+    h3 { margin: 14px 0 8px; font-size: 15px; }
+    .m { color: #4a626a; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; }
+    section {
+      background: #fff;
+      border: 1px solid #dbe5e7;
+      border-radius: 12px;
+      padding: 20px;
+      overflow-x: auto;
+    }
+    section.alert-err {
+      background: #fdf2f2;
+      border-color: #c81e1e;
+      color: #771d1d;
+    }
+    section.alert-ok {
+      background: #eef8f6;
+      border-color: #0b6464;
+      color: #07504f;
+    }
+    button, input, select, textarea {
+      font: inherit;
+      min-height: 44px;
+      border-radius: 8px;
+      border: 1px solid #8fa6ad;
+      background: #fff;
+      color: #10272f;
+      padding: 0 12px;
+      min-width: 0;
+    }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      resize: vertical;
+    }
+    input[type="checkbox"] {
+      min-height: 18px;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      vertical-align: middle;
+    }
+    input[type="file"] {
+      padding: 8px;
+      min-height: 44px;
+    }
+    button {
+      cursor: pointer;
+      border-color: #0b6464;
+      color: #0b6464;
+      font-weight: 600;
+      padding: 0 18px;
+    }
+    button.p { background: #0b6464; color: #fff; }
+    button.d { border-color: #8f1d23; color: #8f1d23; }
+    button.sm { min-height: 34px; padding: 0 12px; font-size: 13px; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: #4a626a; }
+    label.inline {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      color: #10272f;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .f { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .two { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+    .half { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+    .s { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .s strong { display: block; font-size: 30px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { font-weight: 600; font-size: 13px; color: #4a626a; }
+    td, th { text-align: left; padding: 11px 8px 11px 0; border-bottom: 1px solid #dbe5e7; vertical-align: top; }
+    td button { min-height: 32px; padding: 0 8px; border: 0; text-decoration: underline; white-space: nowrap; }
+    .pill {
+      display: inline-block;
+      border-radius: 99px;
+      padding: 3px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .g { display: grid; grid-template-columns: repeat(9, minmax(34px, 1fr)); gap: 5px; }
+    .g button { padding: 0; font-size: 13px; border-color: #8fa6ad; color: #4a626a; }
+    .g .Utuh { background: #0b6464; color: #fff; }
+    .g .sisa { background: #1f4e9c; color: #fff; }
+    .g .Diambil, .g .baru { background: #ffd166; color: #10272f; }
+    .login { margin: auto; width: 440px; max-width: 100%; }
+    .err-list { margin: 8px 0 0; padding-left: 20px; }
+    .err-list li { margin: 4px 0; font-size: 13.5px; }
+    pre.csv-box {
+      background: #f3f7f8;
+      border: 1px solid #dbe5e7;
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      margin: 10px 0 0;
+    }
+    @media (max-width: 820px) {
+      #app { display: block; }
+      nav { width: auto; flex-direction: row; overflow-x: auto; padding: 8px; }
+      nav b, nav small { display: none; }
+      nav button { white-space: nowrap; }
+      header, #v, .ruo-banner { padding: 14px; }
+      .two, .half, .f { grid-template-columns: minmax(0, 1fr); }
+      .s { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="js/contracts.js"></script>
+  <script src="js/lims_core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const C = window.LimsContracts;
+      const L = window.LimsCore;
+      const $ = id => document.getElementById(id);
+      const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+
+      let D;
+      let role = '';
+      let page = 'Beranda';
+      let sel = '';
+      let draft = null;
+      let box = 'BOX-PLS-001';
+      let msg = '';
+      let msgKind = 'info';
+      let validationErrors = [];
+      let query = '';
+      let reportTab = 'Inventaris';
+      let editSeqSampleId = '';
+      let selectedExportIds = new Set();
+      let lastExportCsv = '';
+      let lastExportFilename = '';
+      let createUnmatchedOnImport = false;
+      let pasteManifestText = '';
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(L.STORAGE_KEY) || localStorage.getItem(L.LEGACY_STORAGE_KEY);
+          if (raw) {
+            D = L.migrateState(JSON.parse(raw));
+            return;
+          }
+        } catch (e) {}
+        D = L.createInitialState();
+        save();
+      }
+
+      function save() {
+        try {
+          localStorage.setItem(L.STORAGE_KEY, JSON.stringify(D));
+        } catch (e) {}
+      }
+
+      function resetAll() {
+        D = L.createInitialState();
+        selectedExportIds = new Set(D.s.filter(s => s.seq && s.seq.fastq_1).map(s => s.id));
+        editSeqSampleId = '';
+        lastExportCsv = '';
+        lastExportFilename = '';
+        validationErrors = [];
+        save();
+      }
+
+      loadState();
+      selectedExportIds = new Set(D.s.filter(s => s.seq && s.seq.fastq_1).map(s => s.id));
+
+      const NAV = {
+        'Beranda': 'M3 11l9-8 9 8v10H3z',
+        'Registrasi': 'M12 5v14M5 12h14',
+        'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
+        'Ambil & kembali': 'M4 8h14l-4-4M20 16H6l4 4',
+        'Genomik & Manifest': 'M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3',
+        'Pencarian': 'M10 4a6 6 0 110 12 6 6 0 010-12zm5 11l5 5',
+        'Permintaan': 'M6 3h12v18H6zM9 8h6M9 12h6',
+        'Laporan': 'M5 20V10M12 20V4M19 20v-7',
+        'Pengaturan': 'M4 7h16M4 17h16M9 4v6M15 14v6'
+      };
+
+      const PILL = {
+        'Utuh': ['#d9efec', '#07504f', '●'],
+        'Ada sisa': ['#dfe8f8', '#163c7c', '◐'],
+        'Diambil': ['#ffe8ad', '#4d3800', '↗'],
+        'Habis': ['#e8eced', '#33474e', '○'],
+        'Menunggu': ['#ffe8ad', '#4d3800', '…'],
+        'Aktif': ['#d9efec', '#07504f', '●'],
+        'PASS': ['#d9efec', '#07504f', '✓'],
+        'WARN': ['#ffe8ad', '#4d3800', '▲'],
+        'FAIL': ['#fde2e2', '#8f1d23', '✕']
+      };
+
+      const dispId = id => L.maskId(D, id, role);
+      const dispName = nama => L.maskPatientName(nama, role);
+      const dispText = txt => L.maskText(D, txt, role);
+      const dispReport = p => L.maskReportPath(D, p, role);
+
+      const btn = (t, a, c = '') => `<button type="button" class="${c}" data-a="${E(a)}">${t}</button>`;
+      const soon = (t, c = '') => btn(t, 'soon', c);
+      const bar = (...b) => `<div class="bar">${b.join('')}</div>`;
+      const card = (x, t) => `<section>${t ? `<h2>${t}</h2>` : ''}${x}</section>`;
+      const head = (t, s = '') => `<div><h1>${t}</h1>${s ? `<span class="m">${s}</span>` : ''}</div>`;
+      const pill = k => {
+        const cfg = PILL[k];
+        if (!cfg) return E(k);
+        return `<span class="pill" style="background:${cfg[0]};color:${cfg[1]}">${cfg[2]} ${E(k)}</span>`;
+      };
+      const tab = (h, r) =>
+        `<table><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${
+          r.map(c => `<tr>${c.map(x => `<td>${PILL[x] ? pill(x) : x}</td>`).join('')}</tr>`).join('') ||
+          `<tr><td colspan="${h.length}" class="m">Belum ada data.</td></tr>`
+        }</tbody></table>`;
+      const inp = (l, i, v = '', t = 'text', ph = '') =>
+        `<label>${l}<input id="${i}" type="${t}" value="${E(v)}"${ph ? ` placeholder="${E(ph)}"` : ''}></label>`;
+      const selField = (l, i, opts, val) =>
+        `<label>${l}<select id="${i}">${opts.map(o => `<option value="${E(o)}"${o === val ? ' selected' : ''}>${E(o)}</option>`).join('')}</select></label>`;
+
+      function findByDisplayOrRaw(inputId) {
+        const target = String(inputId || '').trim().toUpperCase();
+        if (!target) return null;
+        for (let i = 0; i < D.s.length; i++) {
+          const s = D.s[i];
+          for (let j = 0; j < s.a.length; j++) {
+            const fullRaw = s.id + '-A' + s.a[j].n;
+            const fullDisp = dispId(fullRaw).toUpperCase();
+            if (role === 'Peneliti') {
+              if (fullDisp === target) return { s, a: s.a[j], id: fullRaw };
+            } else {
+              if (fullRaw.toUpperCase() === target) return { s, a: s.a[j], id: fullRaw };
+            }
+          }
+        }
+        return null;
+      }
+
+      const LETTERS = 'ABCDEFGHI';
+      function grid(boxKey, neu = []) {
+        const at = {};
+        L.liveAliquots(D).filter(x => x.a.box === boxKey).forEach(x => { at[x.a.pos] = x; });
+        let o = '';
+        for (let i = 0; i < 81; i++) {
+          const p = LETTERS[(i / 9) | 0] + ((i % 9) + 1);
+          const x = at[p];
+          const isNew = neu.some(q => q.box === boxKey && q.pos === p);
+          const cls = isNew ? 'baru' : x ? (x.a.st === 'Ada sisa' ? 'sisa' : x.a.st) : '';
+          const shown = x ? dispId(x.id) : '';
+          o += `<button type="button" class="${cls}" ${x ? `data-a="pick:${E(x.id)}" title="${E(shown)}"` : ''}>${p} ${isNew ? '＋' : x ? PILL[x.a.st][2] : ''}</button>`;
+        }
+        return `<div class="g">${o}</div>`;
+      }
+
+      function actions(x) {
+        const a = x.a;
+        if (role === 'Peneliti' || a.st === 'Habis') return '';
+        return a.st === 'Diambil'
+          ? `<div class="f" style="--n:1">${inp('Volume dipakai (µL)', 'use', 100, 'number')}</div>${btn('Kembalikan tabung', 'ret', 'p')}`
+          : `<div class="f" style="--n:1">${inp('Tujuan', 'tujuan', 'Ekstraksi DNA')}${inp('Peminta', 'minta', 'Peneliti Contoh')}</div>${btn('Ambil tabung', 'take', 'p')}`;
+      }
+
+      function info(x) {
+        return tab(['Info', 'Isi'], [
+          ['Status', x.a.st],
+          ['Lokasi', x.a.st === 'Habis' ? 'Sudah kosong' : x.a.box + ' · ' + x.a.pos],
+          ['Sisa', x.a.vol + ' µL'],
+          ['Beku-cair', x.a.ft + ' kali']
+        ]);
+      }
+
+      function formatResistanceSummary(g) {
+        if (!g) return '<span class="m">Belum diimpor</span>';
+        const parts = [];
+        if (g.dr_type) parts.push(`<strong>${E(g.dr_type)}</strong>`);
+        if (g.resistant_drugs && g.resistant_drugs.length) {
+          parts.push(`<span class="mono">R: ${E(g.resistant_drugs.join(', '))}</span>`);
+        }
+        if (g.uncertain_drugs && g.uncertain_drugs.length) {
+          parts.push(`<span class="mono">U: ${E(g.uncertain_drugs.join(', '))}</span>`);
+        }
+        if (g.het_flag_count > 0) {
+          parts.push(`<span class="pill" style="background:#ffe8ad;color:#4d3800">▲ Het: ${g.het_flag_count}</span>`);
+        }
+        return parts.join('<br>') || '<span class="m">—</span>';
+      }
+
+      function formatLineage(g) {
+        if (!g || !g.lineage) return '<span class="m">—</span>';
+        const sub = g.lineage.sub_lineage || g.lineage.main_lineage || '—';
+        const mix = g.lineage.mixed_infection ? ' <span class="pill" style="background:#ffe8ad;color:#4d3800">Campuran</span>' : '';
+        return E(sub) + mix;
+      }
+
+      function formatCluster(g) {
+        if (!g || !g.cluster) return '<span class="m">—</span>';
+        const cid = g.cluster.cluster_id ? `<strong>${E(g.cluster.cluster_id)}</strong>` : 'Singleton';
+        const dist = g.cluster.nearest_neighbour_snp_distance !== null && g.cluster.nearest_neighbour_snp_distance !== undefined
+          ? `${g.cluster.nearest_neighbour_snp_distance} SNP`
+          : '—';
+        const nn = g.cluster.nearest_neighbour_id ? ` (${E(dispId(g.cluster.nearest_neighbour_id))})` : '';
+        return `${cid}<br><span class="m">${dist}${nn}</span>`;
+      }
+
+      function renderGenomicsDetailCard(s) {
+        const g = s.genomics;
+        if (!g) {
+          return card('<p class="m">Belum ada hasil genomik TB terimpor untuk sampel ini.</p>', 'Hasil Genomik TB (Manifest v1)');
+        }
+        const m = g.qc_metrics || {};
+        const rows = [
+          ['Batch', E(g.batch_id)],
+          ['Platform / Assay', `${E(g.platform)} / ${E(g.assay)}`],
+          ['Status QC', g.qc_status],
+          ['Alasan QC', g.qc_reasons && g.qc_reasons.length ? `<span class="mono">${E(g.qc_reasons.join(', '))}</span>` : '<span class="m">—</span>'],
+          ['Metrik QC', `Depth: ${m.mean_depth ?? '—'}× · Breadth ≥10×: ${m.breadth_10x_pct ?? '—'}% · Mapped: ${m.pct_mapped ?? '—'}% · Kontaminasi: ${m.contamination_estimate_pct ?? '—'}%`],
+          ['Profil Resistensi', formatResistanceSummary(g)],
+          ['Lineage', formatLineage(g)],
+          ['Klaster Transmisi', formatCluster(g)],
+          ['Laporan HTML', g.report_path ? `<span class="mono">${E(dispReport(g.report_path))}</span>` : '<span class="m">—</span>'],
+          ['Provenance', `${E(g.pipeline_name || '—')} v${E(g.pipeline_version || '—')}${g.catalogue ? ` · ${E(g.catalogue.name)} ${E(g.catalogue.version)} (${E(g.catalogue.commit)})` : ''}`]
+        ];
+
+        let variantHtml = '';
+        const rCalls = (g.resistance || []).filter(r => r.call === 'R' || r.call === 'U');
+        if (rCalls.length > 0) {
+          const vRows = rCalls.map(r => {
+            const vDesc = (r.supporting_variants || []).map(v =>
+              `${E(v.gene)} ${E(v.hgvs)} (AF ${(v.allele_frequency * 100).toFixed(1)}%, ${v.depth}×, ${E(v.who_confidence_grade)})`
+            ).join('<br>') || '<span class="m">Ringkasan CSV (tanpa rincian varian)</span>';
+            return [`<span class="mono">${E(r.drug_code)}</span>`, E(r.call), vDesc];
+          });
+          variantHtml += `<h3>Varian Pendukung Resistensi (R / U)</h3>${tab(['Obat', 'Call', 'Varian & Grade WHO'], vRows)}`;
+        }
+        if (g.heteroresistance_flags && g.heteroresistance_flags.length > 0) {
+          const hRows = g.heteroresistance_flags.map(h => [
+            `<span class="mono">${E(h.drug_code)}</span>`,
+            `<span class="mono">${E(h.gene)} ${E(h.hgvs)}</span>`,
+            `${(h.allele_frequency * 100).toFixed(1)}% (${h.depth}×)`,
+            E(h.who_confidence_grade)
+          ]);
+          variantHtml += `<h3>Flag Heteroresistensi (Eksploratif — tidak mengubah call S/R)</h3>${tab(['Obat', 'Varian', 'AF (Depth)', 'Grade WHO'], hRows)}`;
+        }
+        return card(tab(['Field', 'Nilai'], rows) + variantHtml, 'Hasil Genomik TB (Manifest v1)');
+      }
+
+      function hasil(q) {
+        const needle = String(q || '').trim().toLowerCase();
+        const rows = D.s.flatMap(s => s.a.map(a => {
+          const rawAliquotId = s.id + '-A' + a.n;
+          const shownId = dispId(rawAliquotId);
+          const qc = s.genomics ? s.genomics.qc_status : '—';
+          const dr = s.genomics && s.genomics.dr_type ? s.genomics.dr_type : '—';
+          const loc = a.st === 'Habis' ? '—' : a.box + ' ' + a.pos;
+          // Search index deliberately uses only role-appropriate visible fields (never raw s.id or s.nama in Peneliti role)
+          const searchBlob = [shownId, s.jenis, a.st, loc, qc, dr].join(' ').toLowerCase();
+          return { rawAliquotId, shownId, jenis: s.jenis, st: a.st, loc, qc, dr, searchBlob };
+        }))
+        .filter(r => !needle || r.searchBlob.includes(needle))
+        .map(r => [btn(E(r.shownId), 'open:' + r.rawAliquotId), E(r.jenis), r.st, E(r.loc), r.qc, E(r.dr)]);
+        return tab(['Tabung', 'Jenis', 'Status', 'Lokasi', 'QC TB', 'DR Type'], rows);
+      }
+
+      function renderValidationAlert() {
+        if (!validationErrors.length) return '';
+        return `<section class="alert-err" role="alert"><strong>Validasi Kontrak v1 Gagal (${validationErrors.length} kesalahan) — data LIMS tidak diubah:</strong><ul class="err-list">${
+          validationErrors.map(err => `<li>${E(err)}</li>`).join('')
+        }</ul></section>`;
+      }
+
+      const V = {
+        Beranda() {
+          const live = L.liveAliquots(D);
+          const out = live.filter(x => x.a.st === 'Diambil');
+          const withGenomics = D.s.filter(s => Boolean(s.genomics));
+          const qcPass = withGenomics.filter(s => s.genomics.qc_status === 'PASS').length;
+          const cards = [
+            ['Masuk hari ini', D.s.filter(s => s.d === new Date().toDateString()).length],
+            ['Belum dikembalikan', out.length],
+            ['Hasil genomik TB', `${withGenomics.length} (${qcPass} PASS)`],
+            ['Tabung tersimpan', live.length]
+          ];
+          return head('Beranda', role === 'Peneliti' ? 'Tampilan Peneliti — ID sampel dan identitas pasien disamarkan.' : 'Tampilan Petugas Lab — akses penuh simulasi.') +
+            `<div class="s">${cards.map(c => `<section><span class="m">${c[0]}</span><strong>${c[1]}</strong></section>`).join('')}</div>` +
+            bar(
+              role === 'Petugas Lab' ? btn('Daftarkan sampel', 'go:Registrasi', 'p') : '',
+              btn('Genomik & Manifest v1', 'go:Genomik & Manifest', role === 'Peneliti' ? 'p' : ''),
+              btn('Ambil atau kembalikan', 'go:Ambil & kembali')
+            ) +
+            card(
+              tab(
+                ['Aliquot', 'Status', 'Lokasi'],
+                out.map(x => [btn(E(dispId(x.id)), 'open:' + x.id), x.a.st, E(x.a.box + ' ' + x.a.pos)])
+              ),
+              'Perlu ditindaklanjuti'
+            );
+        },
+
+        Registrasi() {
+          if (role === 'Peneliti') {
+            return card('Peran Peneliti hanya dapat melihat data yang telah disamarkan.', 'Akses terbatas');
+          }
+          if (draft) {
+            const p = L.allocateSlots(D, draft.jenis, draft.n);
+            const ks = [...new Set(p.map(x => x.box))];
+            return head('Tempatkan tabung', 'Langkah 2 dari 3') +
+              `<div class="two"><div>${ks.map(k => card(grid(k, p), 'FRZ01 / Rak 2 / ' + k)).join('')}</div>` +
+              `${card(
+                tab(['Aliquot', 'Posisi'], p.map((x, i) => ['A' + (i + 1), x.pos])) +
+                '<p>Taruh tabung di posisi ＋, lalu konfirmasi.</p>' +
+                bar(btn('Konfirmasi tersimpan', 'ok', 'p'), btn('Ubah data', 'back'), soon('Cetak label')),
+                'Posisi tujuan'
+              )}</div>`;
+          }
+          const nextId = L.nextSampleId(D);
+          return head('Daftarkan sampel', 'Langkah 1 dari 3. ID sampel pseudonim dibuat otomatis (' + nextId + '). Gunakan data sintetis saja.') +
+            card(
+              `<div class="f">${inp('Nama pasien (fiktif)', 'nama', 'Pasien Contoh')}${inp('Tanggal lahir (fiktif)', 'tl', '01/01/1990')}${inp('Alamat (fiktif)', 'alamat', 'Alamat contoh')}${inp('Jenis kelamin', 'jk', 'Perempuan')}</div>`,
+              'Identitas pasien fiktif (disembunyikan untuk Peneliti)'
+            ) +
+            card(
+              `<div class="f" style="--n:3"><label>Jenis sampel<select id="jenis">${Object.keys(L.JENIS).map(j => `<option>${j}</option>`).join('')}</select></label>${inp('Kondisi', 'kondisi', 'Baik')}${inp('Jumlah aliquot (1–10)', 'n', 4, 'number')}${inp('Volume per aliquot (µL)', 'vol', 500, 'number')}${inp('Nomor rujukan (opsional)', 'ref')}${inp('Jenis pemeriksaan', 'periksa', 'TB WGS')}</div>`,
+              'Sampel dan pemeriksaan'
+            ) +
+            card(
+              `<div class="f" style="--n:3">${inp('Batch ID (opsional)', 'seq_batch', '', 'text', 'LIMS-BATCH-01')}${selField('Platform', 'seq_platform', C.PLATFORMS, 'illumina')}${selField('Assay', 'seq_assay', C.ASSAYS, 'wgs')}${inp('FASTQ Read 1 (opsional)', 'seq_fq1', '', 'text', 'data/fastq/' + nextId + '_R1.fastq.gz')}${inp('FASTQ Read 2 (wajib Illumina)', 'seq_fq2', '', 'text', 'data/fastq/' + nextId + '_R2.fastq.gz')}${inp('Tanggal koleksi (YYYY-MM atau YYYY-MM-DD)', 'seq_cdate', '', 'text', '2026-04')}</div>`,
+              'Tautan Sequencing (opsional — sesuai Samplesheet v1)'
+            ) +
+            bar(btn('Simpan dan pilih posisi', 'next', 'p'), soon('Tolak sampel', 'd'));
+        },
+
+        Penyimpanan() {
+          const ks = [...new Set([...Object.values(L.JENIS).map(j => 'BOX-' + j + '-001'), ...L.liveAliquots(D).map(x => x.a.box)])];
+          const x = L.findAliquot(D, sel);
+          return head(box, 'Freezer dan kotak 9×9') +
+            bar(...ks.map(k => btn(E(k), 'box:' + k, k === box ? 'p' : ''))) +
+            bar(...['Utuh', 'Ada sisa', 'Diambil'].map(pill)) +
+            `<div class="two">${card(grid(box))}${
+              x && x.a.box === box
+                ? card(info(x) + '<br>' + actions(x) + ' ' + btn('Lihat riwayat & genomik', 'open:' + x.id), E(x.a.pos + ' · ' + dispId(x.id)))
+                : card('Ketuk tabung untuk melihat detail.')
+            }</div>`;
+        },
+
+        'Ambil & kembali'() {
+          const x = L.findAliquot(D, sel);
+          const placeholder = role === 'Peneliti' ? dispId('S-26-0001-A1') : 'S-26-0001-A1';
+          return `<div class="login">${head('Ambil & kembalikan tabung', role === 'Peneliti' ? 'Peran Peneliti hanya baca.' : '')}<br><div class="f" style="--n:1">${inp('Ketik ID aliquot', 'fid', sel ? dispId(sel) : placeholder)}</div>${btn('Cari tabung', 'find')}<br><br>${x ? card(info(x) + '<br>' + actions(x), E(dispId(x.id))) : ''}</div>`;
+        },
+
+        'Genomik & Manifest'() {
+          const linkedCount = D.s.filter(s => s.seq && s.seq.fastq_1 && s.seq.batch_id).length;
+          const importedSamples = D.s.filter(s => Boolean(s.genomics));
+          const qcPass = importedSamples.filter(s => s.genomics.qc_status === 'PASS').length;
+          const qcFailWarn = importedSamples.filter(s => s.genomics.qc_status !== 'PASS').length;
+          const hetSamples = importedSamples.filter(s => s.genomics.het_flag_count > 0).length;
+
+          const kpis = `<div class="s">${[
+            ['Tautan Sequencing', linkedCount],
+            ['Manifest Terimpor', importedSamples.length],
+            ['QC PASS / WARN·FAIL', `${qcPass} / ${qcFailWarn}`],
+            ['Flag Heteroresistensi', hetSamples]
+          ].map(c => `<section><span class="m">${c[0]}</span><strong>${c[1]}</strong></section>`).join('')}</div>`;
+
+          let labControls = '';
+          if (role === 'Peneliti') {
+            labControls = card(
+              '<p class="m">Peran <strong>Peneliti</strong> hanya memiliki akses baca. Semua <code>sample_id</code>, <code>nearest_neighbour_id</code>, nama pasien, dan jalur laporan telah disamarkan menjadi kode <code>RES-####</code>. Ekspor Samplesheet v1 dan impor Batch Results Manifest v1 hanya tersedia bagi <strong>Petugas Lab</strong>.</p>',
+              'Mode Akses Terbatas (Peneliti)'
+            );
+          } else {
+            // Sequencing Linkage + Samplesheet v1 Export
+            const seqRows = D.s.map(s => {
+              const seq = s.seq || L.defaultEmptySeq();
+              const checked = selectedExportIds.has(s.id) ? ' checked' : '';
+              const ready = Boolean(seq.fastq_1 && seq.batch_id && (seq.platform === 'nanopore' ? !seq.fastq_2 : Boolean(seq.fastq_2)));
+              return [
+                `<input type="checkbox" data-sel-export="${E(s.id)}" aria-label="Pilih ${E(s.id)}"${checked}>`,
+                btn(E(s.id), 'open:' + s.id + '-A1'),
+                E(s.jenis),
+                seq.batch_id ? `<span class="mono">${E(seq.batch_id)}</span>` : '<span class="m">—</span>',
+                `${E(seq.platform)} / ${E(seq.assay)}`,
+                seq.fastq_1 ? `<span class="mono">${E(seq.fastq_1)}</span>` : '<span class="m">Belum diisi</span>',
+                ready ? pill('PASS') : '<span class="m">Belum lengkap</span>',
+                btn('Ubah tautan', 'editseq:' + s.id, 'sm')
+              ];
+            });
+
+            let editorHtml = '';
+            if (editSeqSampleId) {
+              const target = L.findSample(D, editSeqSampleId);
+              if (target) {
+                const sq = target.seq || L.defaultEmptySeq();
+                editorHtml = `<div style="margin-top:16px;padding-top:14px;border-top:1px solid #dbe5e7">
+                  <h3>Edit Tautan Sequencing — <span class="mono">${E(target.id)}</span></h3>
+                  <div class="f" style="--n:3">
+                    ${inp('batch_id', 'ed_batch', sq.batch_id, 'text', 'LIMS-RT-01')}
+                    ${selField('platform', 'ed_platform', C.PLATFORMS, sq.platform)}
+                    ${selField('assay', 'ed_assay', C.ASSAYS, sq.assay)}
+                    ${inp('fastq_1', 'ed_fq1', sq.fastq_1, 'text', 'data/fastq/' + target.id + '_R1.fastq.gz')}
+                    ${inp('fastq_2 (kosongkan jika nanopore)', 'ed_fq2', sq.fastq_2, 'text', 'data/fastq/' + target.id + '_R2.fastq.gz')}
+                    ${inp('collection_date (YYYY-MM / YYYY-MM-DD)', 'ed_cdate', sq.collection_date, 'text', '2026-04')}
+                    ${inp('pdst_file (opsional .csv/.tsv)', 'ed_pdst', sq.pdst_file, 'text', 'data/pdst.csv')}
+                  </div>
+                  ${bar(btn('Simpan tautan', 'saveseq:' + target.id, 'p'), btn('Tutup editor', 'closeseq'))}
+                </div>`;
+              }
+            }
+
+            const exportPreview = lastExportCsv
+              ? `<div style="margin-top:12px"><strong>Samplesheet v1 Terakhir (${E(lastExportFilename)}):</strong><pre class="csv-box">${E(lastExportCsv)}</pre></div>`
+              : '';
+
+            const exportCard = card(
+              '<p class="m">Pilih sampel dengan tautan sequencing lengkap untuk mengekspor <strong>Samplesheet v1 CSV</strong> yang langsung kompatibel dengan <code>nf-variant-calling</code> dan <code>tb-drug-resistance-pipeline</code>.</p>' +
+              tab(['Pilih', 'Sample ID', 'Jenis', 'Batch ID', 'Platform / Assay', 'FASTQ R1', 'Siap v1', 'Aksi'], seqRows) +
+              '<br>' +
+              bar(
+                btn('Ekspor Samplesheet v1 (CSV)', 'export_ss', 'p'),
+                btn('Pilih semua yang siap', 'sel_ready')
+              ) +
+              editorHtml +
+              exportPreview,
+              '1. Ekspor Samplesheet v1 (LIMS → Pipeline)'
+            );
+
+            // Batch Results Manifest v1 Import (JSON & Flattened CSV)
+            const importCard = card(
+              '<p class="m">Impor <strong>Batch Results Manifest v1 (JSON)</strong> atau <strong>ringkasan CSV terdatar (flattened CSV)</strong> keluaran pipeline. Setiap berkas divalidasi penuh terhadap kontrak v1 sebelum memperbarui catatan LIMS dan mencatat jejak audit.</p>' +
+              `<div class="f" style="--n:1">
+                <label>Unggah berkas Manifest v1 (.json atau .csv)<input id="manifest_file" type="file" accept=".json,.csv,application/json,text/csv"></label>
+                <label>Atau tempel isi JSON / CSV Manifest v1 di sini<textarea id="manifest_paste" placeholder='{"schema_version":"1.0.0", ...} atau sample_id,batch_id,qc_status,...'>${E(pasteManifestText)}</textarea></label>
+              </div>` +
+              `<div style="margin-bottom:12px"><label class="inline"><input id="chk_create_unmatched" type="checkbox"${createUnmatchedOnImport ? ' checked' : ''}> Daftarkan otomatis sampel sintetis jika <code>sample_id</code> dari manifest belum ada di LIMS (berguna untuk demo kohort eksternal)</label></div>` +
+              bar(
+                btn('Validasi & Impor Teks', 'import_paste', 'p'),
+                btn('Muat Demo Round-Trip (JSON)', 'demo_import:examples/batch_LIMS-RT-01.manifest.v1.json'),
+                btn('Muat Demo Phylo 6 Isolat (JSON)', 'demo_import:examples/batch_SYNTHETIC-PHYLO-01.manifest.v1.json'),
+                btn('Muat Demo tNGS 4 Isolat (JSON)', 'demo_import:examples/batch_SYNTHETIC-TNGS-01.manifest.v1.json'),
+                btn('Muat Demo Flattened CSV', 'demo_import:examples/batch_flattened.v1.csv'),
+                btn('Uji Berkas Invalid (Negatif)', 'demo_import:examples/invalid_batch_manifest.v1.json', 'd')
+              ),
+              '2. Impor Batch Results Manifest v1 (Pipeline → LIMS)'
+            );
+
+            labControls = exportCard + importCard;
+          }
+
+          // Genomics Results Overview Table (strictly masked for Peneliti)
+          const resRows = D.s.filter(s => Boolean(s.genomics)).map(s => {
+            const g = s.genomics;
+            return [
+              btn(E(dispId(s.id)), 'open:' + s.id + '-A1'),
+              E(g.batch_id),
+              `${E(g.assay)} · ${E(g.platform)}`,
+              g.qc_status,
+              formatResistanceSummary(g),
+              formatLineage(g),
+              formatCluster(g),
+              g.report_path ? `<span class="mono">${E(dispReport(g.report_path))}</span>` : '<span class="m">—</span>'
+            ];
+          });
+
+          const resultsCard = card(
+            tab(
+              ['Sampel', 'Batch', 'Assay', 'QC', 'Ringkasan Resistensi', 'Lineage', 'Klaster', 'Laporan'],
+              resRows
+            ),
+            'Hasil Genomik TB Terlampir pada Catatan Sampel'
+          );
+
+          return head('Genomik & Manifest v1', 'Siklus tertutup LIMS → Samplesheet v1 CSV → Pipeline TB → Results Manifest v1 → LIMS') +
+            kpis +
+            labControls +
+            resultsCard;
+        },
+
+        Pencarian() {
+          const hint = role === 'Peneliti'
+            ? 'ID samaran (RES-####), jenis, status, lokasi, atau status QC'
+            : 'ID sampel/aliquot, jenis, status, lokasi, atau status QC';
+          return head('Pencarian') +
+            `<input id="q" aria-label="Cari" placeholder="${E(hint)}" value="${E(query)}">` +
+            `<section id="r">${hasil(query)}</section>`;
+        },
+
+        Detail() {
+          const x = L.findAliquot(D, sel);
+          if (!x) return card('Aliquot tidak ditemukan.', 'Detail');
+          const s = x.s;
+          const logs = D.log
+            .filter(r => r.id === x.id || r.id === s.id || (s.genomics && r.id === s.genomics.batch_id))
+            .map(r => [E(r.w), E(dispText(r.t)), E(r.o)]);
+          const seqCard = role === 'Peneliti'
+            ? ''
+            : card(
+                tab(['Field Samplesheet v1', 'Nilai'], [
+                  ['sample_id', `<span class="mono">${E(s.id)}</span>`],
+                  ['batch_id', E(s.seq.batch_id || '—')],
+                  ['platform / assay', `${E(s.seq.platform)} / ${E(s.seq.assay)}`],
+                  ['fastq_1', `<span class="mono">${E(s.seq.fastq_1 || '—')}</span>`],
+                  ['fastq_2', `<span class="mono">${E(s.seq.fastq_2 || '—')}</span>`],
+                  ['collection_date', E(s.seq.collection_date || '—')],
+                  ['pdst_file', E(s.seq.pdst_file || '—')]
+                ]) + '<br>' + btn('Buka di Genomik & Manifest', 'go:Genomik & Manifest'),
+                'Tautan Sequencing'
+              );
+          return head(E(dispId(x.id)), E(s.jenis) + ' · ' + E(dispName(s.nama))) +
+            bar(btn('Kembali ke Genomik', 'go:Genomik & Manifest'), soon('Cetak label')) +
+            `<div class="half">${card(info(x) + '<br>' + actions(x), 'Aliquot')}${card(tab(['Waktu', 'Aksi', 'Oleh'], logs), 'Riwayat & Jejak Audit')}</div>` +
+            renderGenomicsDetailCard(s) +
+            seqCard;
+        },
+
+        Permintaan() {
+          return head('Permintaan sampel', 'Contoh tampilan. Identitas pasien tidak ditampilkan kepada peneliti.') +
+            card(tab(['Nomor', 'Peminta', 'Isi', 'Status'], [['R-014', 'Peneliti 1', 'Plasma, 3', 'Menunggu'], ['R-013', 'Peneliti 2', 'DNA, 8', 'Aktif']]), 'Daftar permintaan') +
+            bar(soon('Kirim permintaan', 'p'));
+        },
+
+        Laporan() {
+          const counts = {};
+          L.liveAliquots(D).forEach(x => { counts[x.s.jenis] = (counts[x.s.jenis] || 0) + 1; });
+          const navBar = bar(
+            btn('Inventaris', 'rtab:Inventaris', reportTab === 'Inventaris' ? 'p' : ''),
+            btn('Riwayat aktivitas (' + D.log.length + ')', 'rtab:Riwayat', reportTab === 'Riwayat' ? 'p' : '')
+          );
+          if (reportTab === 'Riwayat') {
+            const logRows = D.log.map(r => [
+              E(r.w),
+              `<span class="mono">${E(dispText(r.id))}</span>`,
+              E(dispText(r.t)),
+              E(r.o)
+            ]);
+            return head('Laporan & Jejak Audit', role === 'Peneliti' ? 'ID sampel pada riwayat disamarkan untuk peran Peneliti.' : 'Semua aktivitas penyimpanan, ekspor Samplesheet v1, dan impor Manifest v1.') +
+              navBar +
+              card(tab(['Waktu', 'Target ID', 'Aktivitas', 'Oleh'], logRows), 'Riwayat Aktivitas (Audit Trail)');
+          }
+          return head('Laporan') +
+            navBar +
+            card(tab(['Jenis', 'Tabung aktif'], Object.entries(counts)), 'Inventaris');
+        },
+
+        Pengaturan() {
+          return head('Pengaturan', 'Contoh tampilan') +
+            `<div class="half">${card(tab(['Jenis', 'Aliquot', 'Simpan'], [['Plasma', 4, '−80 °C'], ['Swab', 4, '−70 °C'], ['DNA', 2, '−20 °C']]), 'Jenis sampel')}${card(tab(['Nama', 'Peran', 'Status'], [['Petugas 1', 'Petugas Lab', 'Aktif'], ['Supervisor 1', 'Supervisor', 'Aktif'], ['Peneliti 1', 'Peneliti', 'Aktif']]), 'Pengguna')}</div>` +
+            bar(role === 'Petugas Lab' ? btn('Atur ulang data contoh', 'reset', 'd') : '');
+        }
+      };
+
+      function triggerDownload(filename, content, mime) {
+        const blob = new Blob([content], { type: mime || 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function runManifestImport(rawText, filename, forceCreateUnmatched) {
+        validationErrors = [];
+        const res = L.importManifest(D, rawText, {
+          role: role,
+          filename: filename,
+          createUnmatched: forceCreateUnmatched !== undefined ? forceCreateUnmatched : createUnmatchedOnImport
+        });
+        if (!res.ok) {
+          validationErrors = res.errors;
+          msg = '';
+          draw();
+          return;
+        }
+        save();
+        msgKind = 'ok';
+        msg = `Impor Manifest v1 (${res.format.toUpperCase()}) berhasil untuk batch ${res.batchMeta.batch_id}: ` +
+          `${res.matched.length} sampel diperbarui` +
+          (res.created.length ? ` (${res.created.length} sampel sintetis didaftarkan)` : '') +
+          (res.unmatched.length ? `; ${res.unmatched.length} ID tidak cocok (${res.unmatched.join(', ')}) — centang pendaftaran otomatis bila ingin menyertakannya.` : '.');
+        draw();
+      }
+
+      function draw() {
+        const ruo = `<div class="ruo-banner" role="note"><strong>Research Use Only:</strong> Simulasi LIMS klien-saja dengan 100% data sintetis. Bukan perangkat diagnostik klinis tervalidasi dan bukan LIMS produksi.</div>`;
+        const note = msg ? `<section class="${msgKind === 'ok' ? 'alert-ok' : ''}" role="status">${E(msg)}</section>` : '';
+        const errBox = renderValidationAlert();
+
+        if (!role) {
+          $('app').innerHTML = `<main style="display:flex;flex-direction:column;min-height:100vh">${ruo}<div style="flex:1;display:flex;padding:20px"><div class="login">${note}${card('<p class="m">Pilih peran untuk simulasi. Seluruh data sampel, pasien, dan genomik adalah sintetis.</p><p class="m"><strong>Petugas Lab:</strong> akses penuh (registrasi, ekspor Samplesheet v1, impor Manifest v1).<br><strong>Peneliti:</strong> akses baca saja dengan penyamaran ID sampel (<code>RES-####</code>) dan identitas pasien.</p>' + bar(btn('Petugas Lab', 'in:Petugas Lab', 'p'), btn('Peneliti', 'in:Peneliti')), 'Masuk ke LIMS Sampel TB')}</div></div></main>`;
+          return;
+        }
+
+        $('app').innerHTML =
+          `<nav aria-label="Menu utama"><b>LIMS Sampel</b>${
+            Object.entries(NAV).map(([n, d]) =>
+              `<button type="button" class="${n === page ? 'on' : ''}" data-a="go:${E(n)}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="${d}"/></svg>${E(n)}</button>`
+            ).join('')
+          }<small><strong>${E(role)}</strong><br>Data sintetis · Kontrak v1</small></nav>` +
+          `<main>${ruo}<header><input id="top" aria-label="Cari ID" placeholder="${role === 'Peneliti' ? 'Cari ID samaran (RES-####)' : 'Cari ID sampel atau aliquot'}"><span class="m">${new Date().toLocaleDateString('id-ID', { dateStyle: 'full' })} ${btn('Ganti pengguna', 'out')}</span></header><div id="v">${errBox}${note}${V[page]()}</div></main>`;
+      }
+
+      document.addEventListener('input', e => {
+        if (e.target.id === 'q') {
+          query = e.target.value;
+          const r = $('r');
+          if (r) r.innerHTML = hasil(query);
+        }
+        if (e.target.id === 'manifest_paste') {
+          pasteManifestText = e.target.value;
+        }
+      });
+
+      document.addEventListener('change', e => {
+        if (e.target.id === 'top') {
+          query = e.target.value;
+          page = 'Pencarian';
+          draft = null;
+          draw();
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.selExport) {
+          const sid = e.target.dataset.selExport;
+          if (e.target.checked) selectedExportIds.add(sid);
+          else selectedExportIds.delete(sid);
+          return;
+        }
+        if (e.target.id === 'chk_create_unmatched') {
+          createUnmatchedOnImport = e.target.checked;
+          return;
+        }
+        if (e.target.id === 'manifest_file' && e.target.files && e.target.files[0]) {
+          const file = e.target.files[0];
+          const reader = new FileReader();
+          reader.onload = () => {
+            pasteManifestText = String(reader.result || '');
+            runManifestImport(pasteManifestText, file.name);
+          };
+          reader.readAsText(file);
+        }
+      });
+
+      document.addEventListener('click', e => {
+        const b = e.target.closest('[data-a]');
+        if (!b) return;
+        const rawAction = b.dataset.a;
+        const colonIdx = rawAction.indexOf(':');
+        const k = colonIdx === -1 ? rawAction : rawAction.slice(0, colonIdx);
+        const v = colonIdx === -1 ? '' : rawAction.slice(colonIdx + 1);
+
+        msg = '';
+        msgKind = 'info';
+        validationErrors = [];
+
+        if (k === 'in') { role = v; page = 'Beranda'; }
+        else if (k === 'out') { role = ''; draft = null; editSeqSampleId = ''; }
+        else if (k === 'go') { page = v; draft = null; if (v === 'Ambil & kembali') sel = ''; }
+        else if (k === 'pick') { sel = v; }
+        else if (k === 'soon') { msg = 'Bagian ini baru berupa tampilan di simulasi.'; }
+        else if (k === 'find') {
+          const found = findByDisplayOrRaw($('fid').value);
+          if (found) sel = found.id;
+          else {
+            sel = '';
+            msg = 'ID tidak ditemukan. Contoh: ' + (role === 'Peneliti' ? dispId('S-26-0001-A1') : 'S-26-0001-A1');
+          }
+        }
+        else if (k === 'box') { box = v; }
+        else if (k === 'open') { sel = v; page = 'Detail'; }
+        else if (k === 'rtab') { reportTab = v; }
+        else if (k === 'reset') { resetAll(); msg = 'Data contoh sudah diatur ulang.'; msgKind = 'ok'; }
+        else if (k === 'next') {
+          const seqBatch = $('seq_batch') ? $('seq_batch').value.trim() : '';
+          const seqFq1 = $('seq_fq1') ? $('seq_fq1').value.trim() : '';
+          const seqFq2 = $('seq_fq2') ? $('seq_fq2').value.trim() : '';
+          const seqPlat = $('seq_platform') ? $('seq_platform').value : 'illumina';
+          const seqAssay = $('seq_assay') ? $('seq_assay').value : 'wgs';
+          const seqCdate = $('seq_cdate') ? $('seq_cdate').value.trim() : '';
+          const d = {
+            nama: $('nama').value.trim(),
+            jenis: $('jenis').value,
+            n: +$('n').value,
+            vol: +$('vol').value,
+            ref: $('ref').value.trim(),
+            tl: $('tl').value,
+            alamat: $('alamat').value,
+            jk: $('jk').value,
+            kondisi: $('kondisi').value,
+            seq: (seqBatch || seqFq1 || seqFq2 || seqCdate)
+              ? { batch_id: seqBatch, platform: seqPlat, assay: seqAssay, fastq_1: seqFq1, fastq_2: seqFq2, collection_date: seqCdate, pdst_file: '' }
+              : L.defaultEmptySeq()
+          };
+          if (d.nama && Number.isInteger(d.n) && d.n > 0 && d.n <= 10 && d.vol > 0) {
+            draft = d;
+          } else {
+            msg = 'Lengkapi nama, jumlah aliquot 1–10, dan volume lebih dari 0.';
+          }
+        }
+        else if (k === 'back') { draft = null; }
+        else if (k === 'ok') {
+          const id = L.addSample(D, draft, role);
+          const added = L.findSample(D, id);
+          if (added && added.a[0]) box = added.a[0].box;
+          draft = null;
+          page = 'Penyimpanan';
+          msg = id + ' tersimpan.';
+          msgKind = 'ok';
+          save();
+        }
+        else if (k === 'take') {
+          const x = L.findAliquot(D, sel);
+          if (x) {
+            x.a.st = 'Diambil';
+            L.appendLog(D, sel, 'Diambil: ' + $('tujuan').value + ' (' + $('minta').value + ')', role);
+            save();
+          }
+        }
+        else if (k === 'ret') {
+          const x = L.findAliquot(D, sel);
+          const u = +$('use').value;
+          if (!x) return;
+          if (!(u >= 0 && u <= x.a.vol)) {
+            msg = 'Volume terpakai harus antara 0 dan ' + x.a.vol + ' µL.';
+          } else {
+            x.a.vol -= u;
+            x.a.ft++;
+            x.a.st = x.a.vol ? 'Ada sisa' : 'Habis';
+            L.appendLog(D, sel, (x.a.vol ? 'Dikembalikan' : 'Habis') + ', terpakai ' + u + ' µL, sisa ' + x.a.vol + ' µL', role);
+            save();
+          }
+        }
+        else if (k === 'editseq') { editSeqSampleId = v; }
+        else if (k === 'closeseq') { editSeqSampleId = ''; }
+        else if (k === 'saveseq') {
+          const res = L.updateSequencingLinkage(D, v, {
+            batch_id: $('ed_batch').value,
+            platform: $('ed_platform').value,
+            assay: $('ed_assay').value,
+            fastq_1: $('ed_fq1').value,
+            fastq_2: $('ed_fq2').value,
+            collection_date: $('ed_cdate').value,
+            pdst_file: $('ed_pdst').value
+          }, role);
+          if (!res.ok) {
+            validationErrors = res.errors;
+          } else {
+            editSeqSampleId = '';
+            selectedExportIds.add(v);
+            msg = 'Tautan sequencing untuk ' + v + ' diperbarui dan lolos validasi Samplesheet v1.';
+            msgKind = 'ok';
+            save();
+          }
+        }
+        else if (k === 'sel_ready') {
+          selectedExportIds = new Set(
+            D.s.filter(s => s.seq && s.seq.fastq_1 && s.seq.batch_id && (s.seq.platform === 'nanopore' ? !s.seq.fastq_2 : Boolean(s.seq.fastq_2))).map(s => s.id)
+          );
+          msg = selectedExportIds.size + ' sampel siap ekspor dipilih.';
+        }
+        else if (k === 'export_ss') {
+          const res = L.exportSamplesheet(D, Array.from(selectedExportIds), role);
+          if (!res.ok) {
+            validationErrors = res.errors;
+          } else {
+            lastExportCsv = res.csv;
+            lastExportFilename = res.filename;
+            save();
+            triggerDownload(res.filename, res.csv, 'text/csv;charset=utf-8');
+            msg = `Samplesheet v1 (${res.filename}, ${res.rowCount} sampel) tervalidasi dan diunduh.`;
+            msgKind = 'ok';
+          }
+        }
+        else if (k === 'import_paste') {
+          const txt = $('manifest_paste') ? $('manifest_paste').value : pasteManifestText;
+          pasteManifestText = txt;
+          runManifestImport(txt, '');
+          return;
+        }
+        else if (k === 'demo_import') {
+          const isExternalDemo = v.includes('PHYLO') || v.includes('TNGS');
+          fetch(v)
+            .then(resp => {
+              if (!resp.ok) throw new Error('HTTP ' + resp.status);
+              return resp.text();
+            })
+            .then(txt => {
+              pasteManifestText = txt;
+              runManifestImport(txt, v, isExternalDemo ? true : createUnmatchedOnImport);
+            })
+            .catch(err => {
+              validationErrors = ['Gagal memuat berkas demo "' + v + '" (' + err.message + '). Jalankan lewat server HTTP lokal (mis. python3 -m http.server) atau unggah berkas secara manual.'];
+              draw();
+            });
+          return;
+        }
+
+        draw();
+        window.scrollTo(0, 0);
+      });
+
+      // Expose state handle for automated browser verification without changing UI behavior
+      window.__LIMS_DEBUG__ = {
+        getState: () => D,
+        getRole: () => role,
+        setRole: r => { role = r; page = 'Genomik & Manifest'; draw(); }
+      };
+
+      draw();
+    })();
+  </script>
+</body>
+</html>
