@@ -6,6 +6,7 @@ const { actorMiddleware, VALID_ROLES, ROLE_LABELS, isResearcher } = require('./r
 const wf = require('./workflow_service.js');
 const ls = require('./lineage_storage_service.js');
 const labelsSvc = require('./labels_service.js');
+const qcSvc = require('./qc_service.js');
 const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
@@ -20,7 +21,7 @@ function createApp(pool) {
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 3, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 4, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
   // API v1 router with RBAC actor extraction
@@ -209,6 +210,67 @@ function createApp(pool) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="lims_labels_${preset}.pdf"`);
     res.send(pdfBuffer);
+  }));
+
+  // ---- Phase 4: Configurable QC Rules, Evaluations & Control Samples ----
+  api.get('/qc/rules', asyncHandler(async (req, res) => {
+    const rules = await qcSvc.listRules(pool, {
+      procedureKey: req.query.procedure_key || undefined,
+      includeInactive: req.query.include_inactive === 'true'
+    });
+    res.json({ rules });
+  }));
+
+  api.post('/qc/rules', asyncHandler(async (req, res) => {
+    const rule = await qcSvc.createRule(pool, req.actor, req.body || {});
+    res.status(201).json({ rule });
+  }));
+
+  api.patch('/qc/rules/:ruleId', asyncHandler(async (req, res) => {
+    const rule = await qcSvc.updateRule(pool, req.actor, req.params.ruleId, req.body || {});
+    res.json({ rule });
+  }));
+
+  api.post('/qc/preview', asyncHandler(async (req, res) => {
+    const { procedure_key, metrics } = req.body || {};
+    const result = await qcSvc.previewEvaluation(pool, procedure_key, metrics || {});
+    res.json(result);
+  }));
+
+  api.get('/qc/evaluations', asyncHandler(async (req, res) => {
+    const evaluations = await qcSvc.listEvaluations(pool, req.actor, {
+      sampleId: req.query.sample_id || undefined,
+      procedureKey: req.query.procedure_key || undefined,
+      limit: req.query.limit
+    });
+    res.json({ evaluations });
+  }));
+
+  api.post('/qc/evaluations', asyncHandler(async (req, res) => {
+    const result = await qcSvc.recordEvaluation(pool, req.actor, req.body || {});
+    res.status(201).json(result);
+  }));
+
+  api.get('/qc/batches', asyncHandler(async (req, res) => {
+    const batches = await qcSvc.listBatches(pool, {
+      procedureKey: req.query.procedure_key || undefined
+    });
+    res.json({ batches });
+  }));
+
+  api.post('/qc/batches', asyncHandler(async (req, res) => {
+    const batch = await qcSvc.createBatch(pool, req.actor, req.body || {});
+    res.status(201).json({ batch });
+  }));
+
+  api.get('/qc/batches/:batchRef', asyncHandler(async (req, res) => {
+    const detail = await qcSvc.getBatchDetail(pool, req.actor, req.params.batchRef);
+    res.json(detail);
+  }));
+
+  api.post('/qc/batches/:batchRef/controls', asyncHandler(async (req, res) => {
+    const result = await qcSvc.recordControlSample(pool, req.actor, req.params.batchRef, req.body || {});
+    res.status(201).json(result);
   }));
 
   app.use('/api/v1', api);
