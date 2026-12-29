@@ -458,6 +458,7 @@
       `<div class="bar">
         <button type="button" data-a="go:Papan Status">← Papan Status</button>
         <button type="button" data-a="go:Antrean Keputusan">Antrean Keputusan</button>
+        <button type="button" class="p" data-ls="open_sample_lineage:${E(s.sample_id)}">Lihat Silsilah (Lineage)</button>
       </div>` +
       piiCard +
       actionCard +

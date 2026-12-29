@@ -224,6 +224,7 @@
   <script src="js/contracts.js"></script>
   <script src="js/lims_core.js"></script>
   <script src="js/workflow_ui.js"></script>
+  <script src="js/lineage_storage_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -231,6 +232,7 @@
       const C = window.LimsContracts;
       const L = window.LimsCore;
       const W = window.LimsWorkflowUI;
+      const LS = window.LimsLineageStorageUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -287,6 +289,8 @@
         'Beranda': 'M3 11l9-8 9 8v10H3z',
         'Papan Status': 'M3 4h5v16H3zM10 4h5v11h-5zM17 4h4v14h-4z',
         'Antrean Keputusan': 'M12 3l9 16H3l9-16zm0 6v4m0 3h.01',
+        'Silsilah Sampel': 'M12 3v6m0 0l-6 6m6-6l6 6M6 15v6M18 15v6',
+        'Peta Penyimpanan': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
         'Tahapan Workflow': 'M4 6h4v4H4zM10 10h4v4h-4zM16 14h4v4h-4z',
         'Registrasi': 'M12 5v14M5 12h14',
         'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
@@ -528,6 +532,14 @@
 
         'Tahapan Workflow'() {
           return W.renderStagesAdminView(role);
+        },
+
+        'Silsilah Sampel'() {
+          return LS.renderLineageView(role);
+        },
+
+        'Peta Penyimpanan'() {
+          return LS.renderStorageView(role);
         },
 
         Registrasi() {
@@ -836,13 +848,17 @@
       }
 
       function loadPhase2ViewIfNeeded(targetPage) {
-        if (!W || !role) return;
-        if (targetPage === 'Papan Status') {
+        if (!role) return;
+        if (W && targetPage === 'Papan Status') {
           W.loadBoard(role).then(() => draw());
-        } else if (targetPage === 'Antrean Keputusan') {
+        } else if (W && targetPage === 'Antrean Keputusan') {
           W.loadQueue(role).then(() => draw());
-        } else if (targetPage === 'Tahapan Workflow') {
+        } else if (W && targetPage === 'Tahapan Workflow') {
           W.loadStages(role).then(() => draw());
+        } else if (LS && targetPage === 'Peta Penyimpanan') {
+          LS.loadStorage(role).then(() => draw());
+        } else if (LS && targetPage === 'Silsilah Sampel') {
+          LS.loadSampleLineage(role).then(() => draw());
         }
       }
 
@@ -887,6 +903,16 @@
       });
 
       document.addEventListener('click', e => {
+        const lsEl = e.target.closest('[data-ls]');
+        if (lsEl && LS) {
+          LS.handleAction(
+            lsEl.dataset.ls,
+            role,
+            () => { draw(); },
+            (nextPage) => { page = nextPage; draw(); window.scrollTo(0, 0); }
+          );
+          return;
+        }
         const wfEl = e.target.closest('[data-wf]');
         if (wfEl && W) {
           W.handleAction(
