@@ -14,6 +14,7 @@ const wf = require('../server/workflow_service.js');
 const ls = require('../server/lineage_storage_service.js');
 const qcSvc = require('../server/qc_service.js');
 const seqSvc = require('../server/sequencing_service.js');
+const sopSvc = require('../server/sop_service.js');
 
 const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
 const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
@@ -619,6 +620,85 @@ async function seedSequencingBatchesAndRuns(pool) {
   }
 
   return { batchesCreated, runsCreated };
+}
+
+async function seedSyntheticSops(pool) {
+  let sopsCreated = 0;
+  let executionsCreated = 0;
+
+  // Generic Synthetic SOP 1: Linked to decontamination
+  const s1 = await pool.query("SELECT 1 FROM sops WHERE sop_code = 'SOP-SYN-001'");
+  if (s1.rows.length === 0) {
+    await sopSvc.createSop(pool, SUP_ACTOR, {
+      sop_code: 'SOP-SYN-001',
+      title: 'Prosedur Dekontaminasi & Pembagian Tabung A/B/C [SINTETIS]',
+      purpose: 'Contoh SOP generik sintetis untuk dekontaminasi sputum dan pembagian ke 3 tabung ulir.',
+      owner: 'Supervisor Sintetis B',
+      linked_stage_key: 'decontamination',
+      approver: 'Supervisor Sintetis B',
+      change_note: 'Rilis awal v1 (contoh sintetis)',
+      steps: [
+        { title: 'Persiapan BSC & Verifikasi ID Pseudonim', instructions: 'Pastikan aliran udara BSC stabil dan verifikasi label tabung.', duration_min: 5, checkpoint: true },
+        { title: 'Inkubasi Reagen Dekontaminasi', instructions: 'Campurkan reagen dekontaminasi sesuai volume sintetis.', duration_min: 15, temperature_c: 22, reagent: 'Reagen Sintetis A' },
+        { title: 'Sentrifugasi & Resuspensi', instructions: 'Sentrifugasi dan resuspensi pelet dengan buffer.', duration_min: 20, temperature_c: 4, reagent: 'Buffer Sintetis B' },
+        { title: 'Pembagian ke Tabung Ulir A, B, C', instructions: 'Bagi suspensi ke 3 tabung ulir dan simpan di kotak penyimpanan.', duration_min: 10, checkpoint: true }
+      ]
+    });
+    sopsCreated++;
+  }
+
+  // Generic Synthetic SOP 2: Linked to extraction (with v1, a signed-off execution on v1, THEN v2 published!)
+  const s2 = await pool.query("SELECT 1 FROM sops WHERE sop_code = 'SOP-SYN-002'");
+  if (s2.rows.length === 0) {
+    const created = await sopSvc.createSop(pool, SUP_ACTOR, {
+      sop_code: 'SOP-SYN-002',
+      title: 'Prosedur Ekstraksi DNA Generik [SINTETIS]',
+      purpose: 'Contoh SOP generik sintetis untuk ekstraksi DNA dan pengukuran QC.',
+      owner: 'Supervisor Sintetis B',
+      linked_stage_key: 'extraction',
+      approver: 'Supervisor Sintetis B',
+      change_note: 'Rilis awal v1 (contoh sintetis)',
+      steps: [
+        { title: 'Lisis Sel', instructions: 'Inkubasi sampel dengan buffer lisis sintetis.', duration_min: 30, temperature_c: 56, reagent: 'Lysis Buffer Sintetis' },
+        { title: 'Purifikasi Kolom', instructions: 'Cuci dan elusi DNA menggunakan kolom silika.', duration_min: 20, reagent: 'Elution Buffer Sintetis' },
+        { title: 'Pengukuran Konsentrasi QC', instructions: 'Ukur konsentrasi dan rasio kemurnian DNA.', duration_min: 10, checkpoint: true }
+      ]
+    });
+    sopsCreated++;
+
+    // Run & sign off an execution pinned to v1 BEFORE publishing v2
+    const exec = await sopSvc.startExecution(pool, LAB_ACTOR, {
+      sop_id: created.sop.sop_id,
+      linked_sample_ids: ['SYN-TB-0019', 'SYN-TB-0020'],
+      linked_batch_id: 'QC-EXT-SYN-01',
+      reagent_lots: [{ name: 'Lysis Buffer Sintetis', lot: 'LOT-EXT-01' }],
+      notes: 'Eksekusi sintetis menggunakan v1'
+    });
+    await sopSvc.updateExecution(pool, LAB_ACTOR, exec.execution_id, {
+      step_completions: [
+        { step_no: 1, completed: true, note: 'Selesai 30 menit', completed_at: new Date().toISOString() },
+        { step_no: 2, completed: true, note: 'Elusi 100 uL', completed_at: new Date().toISOString() },
+        { step_no: 3, completed: true, note: 'QC lulus', completed_at: new Date().toISOString() }
+      ],
+      sign_off: true,
+      signed_off_by: 'Supervisor Sintetis B'
+    });
+    executionsCreated++;
+
+    // Now publish v2 (adds a 4th step) — old execution MUST still show v1 (3 steps)!
+    await sopSvc.publishNewVersion(pool, SUP_ACTOR, created.sop.sop_id, {
+      change_note: 'Menambahkan langkah verifikasi tabung cadangan C (v2 sintetis)',
+      approver: 'Supervisor Sintetis B',
+      steps: [
+        { title: 'Verifikasi Tabung B & Cadangan C', instructions: 'Pastikan tabung B siap dan tabung C tetap tersimpan di -80C.', duration_min: 5, checkpoint: true },
+        { title: 'Lisis Sel', instructions: 'Inkubasi sampel dengan buffer lisis sintetis.', duration_min: 30, temperature_c: 56, reagent: 'Lysis Buffer Sintetis' },
+        { title: 'Purifikasi Kolom', instructions: 'Cuci dan elusi DNA menggunakan kolom silika.', duration_min: 20, reagent: 'Elution Buffer Sintetis' },
+        { title: 'Pengukuran Konsentrasi QC', instructions: 'Ukur konsentrasi dan rasio kemurnian DNA.', duration_min: 10, checkpoint: true }
+      ]
+    });
+  }
+
+  return { sopsCreated, executionsCreated };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
