@@ -10,6 +10,7 @@ const qcSvc = require('./qc_service.js');
 const seqSvc = require('./sequencing_service.js');
 const impSvc = require('./import_service.js');
 const sopSvc = require('./sop_service.js');
+const invSvc = require('./inventory_service.js');
 const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
@@ -24,7 +25,7 @@ function createApp(pool) {
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 7, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 8, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
   // API v1 router with RBAC actor extraction
@@ -401,6 +402,68 @@ function createApp(pool) {
   api.patch('/sop-executions/:execId', asyncHandler(async (req, res) => {
     const execution = await sopSvc.updateExecution(pool, req.actor, req.params.execId, req.body || {});
     res.json({ execution });
+  }));
+
+  // ---- Phase 8: Inventory (Reagents & Consumables) and Equipment Registry ----
+  api.get('/inventory/warnings', asyncHandler(async (_req, res) => {
+    const data = await invSvc.getInventoryWarnings(pool);
+    res.json(data);
+  }));
+
+  api.get('/inventory/reagents', asyncHandler(async (req, res) => {
+    const reagents = await invSvc.listReagents(pool, {
+      category: req.query.category || undefined,
+      status: req.query.status || undefined
+    });
+    res.json({ reagents });
+  }));
+
+  api.post('/inventory/reagents', asyncHandler(async (req, res) => {
+    const reagent = await invSvc.createReagent(pool, req.actor, req.body || {});
+    res.status(201).json({ reagent });
+  }));
+
+  api.get('/inventory/reagents/:reagentRef', asyncHandler(async (req, res) => {
+    const detail = await invSvc.getReagentDetail(pool, req.params.reagentRef);
+    res.json(detail);
+  }));
+
+  api.patch('/inventory/reagents/:reagentRef', asyncHandler(async (req, res) => {
+    const reagent = await invSvc.updateReagent(pool, req.actor, req.params.reagentRef, req.body || {});
+    res.json({ reagent });
+  }));
+
+  api.post('/inventory/reagents/:reagentRef/use', asyncHandler(async (req, res) => {
+    const result = await invSvc.recordReagentUsage(pool, req.actor, req.params.reagentRef, req.body || {});
+    res.status(201).json(result);
+  }));
+
+  api.get('/equipment', asyncHandler(async (req, res) => {
+    const equipment = await invSvc.listEquipment(pool, {
+      status: req.query.status || undefined,
+      equipmentType: req.query.equipment_type || undefined
+    });
+    res.json({ equipment });
+  }));
+
+  api.post('/equipment', asyncHandler(async (req, res) => {
+    const equipment = await invSvc.createEquipment(pool, req.actor, req.body || {});
+    res.status(201).json({ equipment });
+  }));
+
+  api.get('/equipment/:equipmentRef', asyncHandler(async (req, res) => {
+    const detail = await invSvc.getEquipmentDetail(pool, req.params.equipmentRef);
+    res.json(detail);
+  }));
+
+  api.patch('/equipment/:equipmentRef', asyncHandler(async (req, res) => {
+    const equipment = await invSvc.updateEquipment(pool, req.actor, req.params.equipmentRef, req.body || {});
+    res.json({ equipment });
+  }));
+
+  api.post('/equipment/:equipmentRef/log', asyncHandler(async (req, res) => {
+    const result = await invSvc.logEquipmentEvent(pool, req.actor, req.params.equipmentRef, req.body || {});
+    res.status(201).json(result);
   }));
 
   app.use('/api/v1', api);
