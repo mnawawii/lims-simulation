@@ -328,7 +328,7 @@
         <div><label>Tahap</label><select id="an_f_stage"><option value="">Semua Tahap</option>${stageOptions}</select></div>
         <div><label>Status Workflow</label><select id="an_f_status">
           <option value="">Semua</option>
-          <option value="active" ${f.workflow_status === 'active' ? 'selected' : ''}>Aktif</option>
+          <option value="in_progress" ${f.workflow_status === 'in_progress' ? 'selected' : ''}>Berjalan (In Progress)</option>
           <option value="decision_needed" ${f.workflow_status === 'decision_needed' ? 'selected' : ''}>Butuh Keputusan</option>
           <option value="completed" ${f.workflow_status === 'completed' ? 'selected' : ''}>Selesai</option>
           <option value="stopped" ${f.workflow_status === 'stopped' ? 'selected' : ''}>Dihentikan</option>
@@ -337,7 +337,9 @@
           <option value="">Semua</option>
           <option value="detected" ${f.mtb_status === 'detected' ? 'selected' : ''}>Detected</option>
           <option value="not_detected" ${f.mtb_status === 'not_detected' ? 'selected' : ''}>Not Detected</option>
-          <option value="unknown" ${f.mtb_status === 'unknown' ? 'selected' : ''}>Unknown</option>
+          <option value="pending" ${f.mtb_status === 'pending' ? 'selected' : ''}>Pending</option>
+          <option value="error" ${f.mtb_status === 'error' ? 'selected' : ''}>Error</option>
+          <option value="indeterminate" ${f.mtb_status === 'indeterminate' ? 'selected' : ''}>Indeterminate</option>
         </select></div>
         <div><label>QC Terakhir</label><select id="an_f_qc">
           <option value="">Semua</option>

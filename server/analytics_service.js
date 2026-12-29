@@ -132,7 +132,7 @@ async function getDashboardSummary(pool, actor) {
     `),
     pool.query(`
       SELECT COUNT(*)::int AS total_samples,
-             COUNT(*) FILTER (WHERE workflow_status = 'active')::int AS active_samples,
+             COUNT(*) FILTER (WHERE workflow_status = 'in_progress')::int AS active_samples,
              COUNT(*) FILTER (WHERE workflow_status = 'decision_needed')::int AS decision_queue_count,
              COUNT(*) FILTER (WHERE workflow_status = 'completed')::int AS completed_samples,
              COUNT(*) FILTER (WHERE workflow_status = 'stopped')::int AS stopped_samples
