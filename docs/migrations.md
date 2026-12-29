@@ -27,3 +27,4 @@ npm run migrate:down
 | ID | Summary | Rollback Note |
 |---|---|---|
 | `001_workflow_stages` | Creates `patients_pii`, `workflow_stages`, `samples`, `sample_stage_history`, `stage_decisions`, `research_pseudonyms`, and append-only `audit_events` (with `BEFORE UPDATE OR DELETE` trigger), plus seeds 10 configurable default TB workflow stages. | `001_workflow_stages.down.sql` drops the trigger, function, and all 7 tables cleanly. Always back up data with `pg_dump` before rolling back. |
+| `002_lineage_and_storage` | Creates configurable `freezers`, `shelves`, `storage_boxes`, self-referencing `biospecimen_items` (with partial unique index enforcing 1 active item per box slot), and `item_storage_events`, plus seeds 3 default freezers, 5 shelves, and 5 9×9 boxes. | `002_lineage_and_storage.down.sql` drops `item_storage_events`, `biospecimen_items`, `storage_boxes`, `shelves`, and `freezers` without affecting Phase 2 workflow tables. |
