@@ -202,10 +202,10 @@
     const tatRows = (d.turnaround_times.per_stage || [])
       .map(
         (row) => `<tr>
-          <td>${E(row.stage_label || row.stage_key)}</td>
-          <td>${row.completed_count}</td>
-          <td>${row.avg_hours !== null ? row.avg_hours + ' jam' : '—'}</td>
-          <td>${row.max_hours !== null ? row.max_hours + ' jam' : '—'}</td>
+          <td>${E(row.label || row.stage_key)}</td>
+          <td>${row.completed_entries ?? 0}</td>
+          <td>${row.avg_hours !== null && row.avg_hours !== undefined ? row.avg_hours + ' jam (' + row.avg_days + ' hari)' : '—'}</td>
+          <td>${row.stuck_samples ?? 0}</td>
         </tr>`
       )
       .join('');
@@ -271,7 +271,7 @@
         }</strong> (${d.turnaround_times.end_to_end ? d.turnaround_times.end_to_end.completed_samples : 0} sampel selesai)</p>
         <div style="overflow-x:auto">
           <table>
-            <thead><tr><th>Tahap</th><th>Selesai</th><th>Rata-rata TAT</th><th>Maksimum TAT</th></tr></thead>
+            <thead><tr><th>Tahap</th><th>Selesai</th><th>Rata-rata TAT</th><th>Sampel Tertahan</th></tr></thead>
             <tbody>${tatRows || '<tr><td colspan="4" class="sub">Belum ada data TAT.</td></tr>'}</tbody>
           </table>
         </div>
