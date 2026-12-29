@@ -13,6 +13,7 @@ const { createPool } = require('../server/db.js');
 const wf = require('../server/workflow_service.js');
 const ls = require('../server/lineage_storage_service.js');
 const qcSvc = require('../server/qc_service.js');
+const seqSvc = require('../server/sequencing_service.js');
 
 const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
 const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
@@ -307,7 +308,10 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
     // Phase 4: idempotently seed QC batches, control samples (incl. 1 failed NTC batch), and sample evaluations
     const qcStats = await seedQcBatchesAndEvals(pool);
 
-    return { total: specs.length, inserted, skipped, lineage: lineageStats, qc: qcStats };
+    // Phase 5: idempotently seed 4 platform batches (Illumina, Nanopore, GeneMind, HUGO) & sequencing runs
+    const seqStats = await seedSequencingBatchesAndRuns(pool);
+
+    return { total: specs.length, inserted, skipped, lineage: lineageStats, qc: qcStats, sequencing: seqStats };
   } finally {
     await pool.end();
   }
@@ -501,6 +505,120 @@ async function seedQcBatchesAndEvals(pool) {
   }
 
   return { batchesCreated, evalsCreated };
+}
+
+async function seedSequencingBatchesAndRuns(pool) {
+  let batchesCreated = 0;
+  let runsCreated = 0;
+
+  const plans = [
+    {
+      batch_id: 'BATCH-ILL-SYN-01',
+      platform_key: 'illumina',
+      assay: 'wgs',
+      plate_type: '96_well_plate',
+      kit_name: 'Illumina DNA Prep (Synthetic)',
+      reagent_lot: 'LOT-ILL-2604A',
+      run_code: 'RUN-ILL-2604-01',
+      instrument_name: 'NextSeq 1000 (Synthetic)',
+      flowcell_id: 'FC-ILL-001',
+      samples: [
+        { sid: 'SYN-TB-0029', well: 'A1', i7: 'UDP0001', i5: 'UDP0001', fq1: 'data/fastq/SYN-TB-0029_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0029_R2.fastq.gz' },
+        { sid: 'SYN-TB-0033', well: 'A2', i7: 'UDP0002', i5: 'UDP0002', fq1: 'data/fastq/SYN-TB-0033_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0033_R2.fastq.gz' },
+        { sid: 'SYN-TB-0037', well: 'A3', i7: 'UDP0003', i5: 'UDP0003', fq1: 'data/fastq/SYN-TB-0037_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0037_R2.fastq.gz' }
+      ]
+    },
+    {
+      batch_id: 'BATCH-ONT-SYN-01',
+      platform_key: 'nanopore',
+      assay: 'tngs_amplicon',
+      plate_type: 'flowcell',
+      kit_name: 'SQK-NBD114.24 (Synthetic)',
+      reagent_lot: 'LOT-ONT-2604B',
+      run_code: 'RUN-ONT-2604-01',
+      instrument_name: 'MinION Mk1C (Synthetic)',
+      flowcell_id: 'FAW00123',
+      samples: [
+        { sid: 'SYN-TB-0030', well: 'P1', barcode: 'barcode01', fq1: 'data/fastq/SYN-TB-0030_ont.fastq.gz', fq2: '' },
+        { sid: 'SYN-TB-0034', well: 'P2', barcode: 'barcode02', fq1: 'data/fastq/SYN-TB-0034_ont.fastq.gz', fq2: '' },
+        { sid: 'SYN-TB-0038', well: 'P3', barcode: 'barcode03', fq1: 'data/fastq/SYN-TB-0038_ont.fastq.gz', fq2: '' }
+      ]
+    },
+    {
+      batch_id: 'BATCH-GM-SYN-01',
+      platform_key: 'genemind',
+      assay: 'wgs',
+      plate_type: '96_well_plate',
+      kit_name: 'GeneMind GenoLab M Kit (Synthetic)',
+      reagent_lot: 'LOT-GM-2604C',
+      run_code: 'RUN-GM-2604-01',
+      instrument_name: 'GenoLab M (Synthetic)',
+      flowcell_id: 'GM-FC-001',
+      samples: [
+        { sid: 'SYN-TB-0031', well: 'B1', i7: 'GM-IDX-01', i5: 'GM-I5-01', fq1: 'data/fastq/SYN-TB-0031_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0031_R2.fastq.gz' },
+        { sid: 'SYN-TB-0035', well: 'B2', i7: 'GM-IDX-02', i5: 'GM-I5-02', fq1: 'data/fastq/SYN-TB-0035_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0035_R2.fastq.gz' },
+        { sid: 'SYN-TB-0039', well: 'B3', i7: 'GM-IDX-03', i5: 'GM-I5-03', fq1: 'data/fastq/SYN-TB-0039_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0039_R2.fastq.gz' }
+      ]
+    },
+    {
+      batch_id: 'BATCH-HUGO-SYN-01',
+      platform_key: 'hugo',
+      assay: 'targeted_panel',
+      plate_type: 'pool',
+      kit_name: 'HUGO TB Targeted Panel (Synthetic)',
+      reagent_lot: 'LOT-HUGO-2604D',
+      run_code: 'RUN-HUGO-2604-01',
+      instrument_name: 'HUGO Sequencer (Synthetic)',
+      flowcell_id: 'HG-FC-001',
+      samples: [
+        { sid: 'SYN-TB-0032', well: 'C1', i7: 'HG-01', i5: '', fq1: 'data/fastq/SYN-TB-0032_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0032_R2.fastq.gz' },
+        { sid: 'SYN-TB-0036', well: 'C2', i7: 'HG-02', i5: '', fq1: 'data/fastq/SYN-TB-0036_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0036_R2.fastq.gz' },
+        { sid: 'SYN-TB-0040', well: 'C3', i7: 'HG-03', i5: '', fq1: 'data/fastq/SYN-TB-0040_R1.fastq.gz', fq2: 'data/fastq/SYN-TB-0040_R2.fastq.gz' }
+      ]
+    }
+  ];
+
+  for (const p of plans) {
+    const exists = await pool.query('SELECT 1 FROM sequencing_batches WHERE batch_id = $1', [p.batch_id]);
+    if (exists.rows.length > 0) continue;
+
+    await seqSvc.createBatch(pool, LAB_ACTOR, {
+      batch_id: p.batch_id,
+      platform_key: p.platform_key,
+      assay: p.assay,
+      plate_type: p.plate_type,
+      kit_name: p.kit_name,
+      reagent_lot: p.reagent_lot,
+      prep_date: '2026-04-15',
+      notes: `Batch sintetis ${p.platform_key}`
+    });
+    batchesCreated++;
+
+    for (const s of p.samples) {
+      await seqSvc.addBatchItem(pool, LAB_ACTOR, p.batch_id, {
+        sample_id: s.sid,
+        well_position: s.well,
+        index_i7: s.i7 || '',
+        index_i5: s.i5 || '',
+        barcode_id: s.barcode || '',
+        fastq_1: s.fq1,
+        fastq_2: s.fq2,
+        collection_date: '2026-04'
+      });
+    }
+
+    await seqSvc.createRun(pool, LAB_ACTOR, {
+      run_code: p.run_code,
+      batch_id: p.batch_id,
+      instrument_name: p.instrument_name,
+      flowcell_id: p.flowcell_id,
+      run_status: 'completed',
+      notes: `Run sintetis ${p.platform_key}`
+    });
+    runsCreated++;
+  }
+
+  return { batchesCreated, runsCreated };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
