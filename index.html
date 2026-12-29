@@ -226,6 +226,7 @@
   <script src="js/workflow_ui.js"></script>
   <script src="js/lineage_storage_ui.js"></script>
   <script src="js/qc_ui.js"></script>
+  <script src="js/sequencing_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -235,6 +236,7 @@
       const W = window.LimsWorkflowUI;
       const LS = window.LimsLineageStorageUI;
       const QC = window.LimsQcUI;
+      const SEQ = window.LimsSequencingUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -294,6 +296,7 @@
         'Silsilah Sampel': 'M12 3v6m0 0l-6 6m6-6l6 6M6 15v6M18 15v6',
         'Peta Penyimpanan': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
         'QC & Kontrol': 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+        'Batch & Sequencing': 'M4 5h16v4H4zM4 11h16v4H4zM4 17h10v3H4z',
         'Tahapan Workflow': 'M4 6h4v4H4zM10 10h4v4h-4zM16 14h4v4h-4z',
         'Registrasi': 'M12 5v14M5 12h14',
         'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
@@ -547,6 +550,10 @@
 
         'QC & Kontrol'() {
           return QC.renderQcView(role);
+        },
+
+        'Batch & Sequencing'() {
+          return SEQ.renderSequencingView(role);
         },
 
         Registrasi() {
@@ -868,6 +875,8 @@
           LS.loadSampleLineage(role).then(() => draw());
         } else if (QC && targetPage === 'QC & Kontrol') {
           QC.loadAll(role).then(() => draw());
+        } else if (SEQ && targetPage === 'Batch & Sequencing') {
+          SEQ.loadAll(role).then(() => draw());
         }
       }
 
@@ -916,6 +925,11 @@
       });
 
       document.addEventListener('click', e => {
+        const seqEl = e.target.closest('[data-seq]');
+        if (seqEl && SEQ) {
+          SEQ.handleAction(seqEl.dataset.seq, role, () => draw());
+          return;
+        }
         const qcEl = e.target.closest('[data-qc]');
         if (qcEl && QC) {
           QC.handleAction(qcEl.dataset.qc, role, () => draw());
