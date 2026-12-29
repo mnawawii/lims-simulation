@@ -378,8 +378,8 @@ async function startExecution(pool, actor, input) {
       }
     });
 
-    return getExecutionDetail(pool, actor, rows[0].execution_id);
-  });
+    return Number(rows[0].execution_id);
+  }).then((execId) => getExecutionDetail(pool, actor, execId));
 }
 
 async function updateExecution(pool, actor, execId, input) {

@@ -312,7 +312,10 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
     // Phase 5: idempotently seed 4 platform batches (Illumina, Nanopore, GeneMind, HUGO) & sequencing runs
     const seqStats = await seedSequencingBatchesAndRuns(pool);
 
-    return { total: specs.length, inserted, skipped, lineage: lineageStats, qc: qcStats, sequencing: seqStats };
+    // Phase 7: idempotently seed generic synthetic SOPs (v1+v2) and v1-pinned execution
+    const sopStats = await seedSyntheticSops(pool);
+
+    return { total: specs.length, inserted, skipped, lineage: lineageStats, qc: qcStats, sequencing: seqStats, sops: sopStats };
   } finally {
     await pool.end();
   }
