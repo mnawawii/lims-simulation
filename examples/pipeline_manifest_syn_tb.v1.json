@@ -1,0 +1,134 @@
+{
+  "schema_version": "1.0.0",
+  "disclaimer": "Research Use Only — 100% synthetic TB genomics batch manifest for LIMS-Target Phase 6 verification. Not a clinical diagnostic tool.",
+  "batch_id": "BATCH-ILL-SYN-01",
+  "generated_at_utc": "2026-04-16T10:00:00Z",
+  "pipeline_name": "tb-drug-resistance-pipeline",
+  "pipeline_version": "1.7.0",
+  "tool_versions": {
+    "tbprofiler": "6.3.0",
+    "bwa": "0.7.17",
+    "bcftools": "1.20"
+  },
+  "reference": {
+    "name": "H37Rv",
+    "accession": "NC_000962.3",
+    "length_bp": 4411532,
+    "sha256": null
+  },
+  "catalogue": {
+    "name": "WHO",
+    "version": "2023.2",
+    "commit": "who-cat-v2-synthetic",
+    "release_date": "2023-11-14"
+  },
+  "summary": {
+    "total_samples": 2,
+    "qc_pass": 2,
+    "qc_warn": 0,
+    "qc_fail": 0,
+    "flagged_heteroresistance_samples": 0,
+    "cluster_count": 1,
+    "lineage_counts": {
+      "lineage2": 1,
+      "lineage4": 1
+    },
+    "resistance_counts_by_drug": {
+      "RIF": 1,
+      "INH": 1
+    }
+  },
+  "artifacts": {
+    "multiqc_report": "reports/BATCH-ILL-SYN-01_multiqc.html",
+    "batch_report": "reports/BATCH-ILL-SYN-01_batch_report.html"
+  },
+  "samples": [
+    {
+      "schema_version": "1.0.0",
+      "disclaimer": "Research Use Only — synthetic sample manifest, not a clinical diagnostic tool.",
+      "sample_id": "SYN-TB-0029",
+      "batch_id": "BATCH-ILL-SYN-01",
+      "platform": "illumina",
+      "assay": "wgs",
+      "generated_at_utc": "2026-04-16T10:00:00Z",
+      "pipeline_name": "tb-drug-resistance-pipeline",
+      "pipeline_version": "1.7.0",
+      "tool_versions": { "tbprofiler": "6.3.0" },
+      "reference": { "name": "H37Rv", "accession": "NC_000962.3", "length_bp": 4411532 },
+      "catalogue": { "name": "WHO", "version": "2023.2", "commit": "who-cat-v2-synthetic" },
+      "qc": {
+        "status": "PASS",
+        "reasons": [],
+        "metrics": { "mean_depth": 84.2, "breadth_10x_pct": 99.1, "pct_mapped": 98.6, "contamination_estimate_pct": 0.4 }
+      },
+      "dr_type": "MDR-TB",
+      "lineage": { "main_lineage": "lineage2", "sub_lineage": "lineage2.2.1", "mixed_infection": false },
+      "resistance": [
+        {
+          "drug_code": "RIF",
+          "drug_name": "rifampicin",
+          "call": "R",
+          "supporting_variants": [
+            { "gene": "rpoB", "hgvs": "p.Ser450Leu", "allele_frequency": 0.98, "depth": 82, "who_confidence_grade": "Assoc w R" }
+          ]
+        },
+        {
+          "drug_code": "INH",
+          "drug_name": "isoniazid",
+          "call": "R",
+          "supporting_variants": [
+            { "gene": "katG", "hgvs": "p.Ser315Thr", "allele_frequency": 0.96, "depth": 79, "who_confidence_grade": "Assoc w R" }
+          ]
+        }
+      ],
+      "heteroresistance_flags": [],
+      "cluster": {
+        "cluster_id": "CLUST-SYN-01",
+        "nearest_neighbour_id": "SYN-TB-0033",
+        "nearest_neighbour_snp_distance": 4,
+        "snp_threshold": 12
+      },
+      "artifacts": {
+        "multiqc_report": "reports/BATCH-ILL-SYN-01_multiqc.html",
+        "vcf": "vcf/SYN-TB-0029.vcf.gz",
+        "bam_index": "bam/SYN-TB-0029.bam.bai",
+        "report": "reports/SYN-TB-0029_report.html"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "disclaimer": "Research Use Only — synthetic sample manifest, not a clinical diagnostic tool.",
+      "sample_id": "SYN-TB-0033",
+      "batch_id": "BATCH-ILL-SYN-01",
+      "platform": "illumina",
+      "assay": "wgs",
+      "generated_at_utc": "2026-04-16T10:00:00Z",
+      "pipeline_name": "tb-drug-resistance-pipeline",
+      "pipeline_version": "1.7.0",
+      "tool_versions": { "tbprofiler": "6.3.0" },
+      "reference": { "name": "H37Rv", "accession": "NC_000962.3", "length_bp": 4411532 },
+      "catalogue": { "name": "WHO", "version": "2023.2", "commit": "who-cat-v2-synthetic" },
+      "qc": {
+        "status": "PASS",
+        "reasons": [],
+        "metrics": { "mean_depth": 68.5, "breadth_10x_pct": 98.4, "pct_mapped": 97.9, "contamination_estimate_pct": 0.8 }
+      },
+      "dr_type": "Susceptible",
+      "lineage": { "main_lineage": "lineage4", "sub_lineage": "lineage4.9", "mixed_infection": false },
+      "resistance": [],
+      "heteroresistance_flags": [],
+      "cluster": {
+        "cluster_id": "CLUST-SYN-01",
+        "nearest_neighbour_id": "SYN-TB-0029",
+        "nearest_neighbour_snp_distance": 4,
+        "snp_threshold": 12
+      },
+      "artifacts": {
+        "multiqc_report": "reports/BATCH-ILL-SYN-01_multiqc.html",
+        "vcf": "vcf/SYN-TB-0033.vcf.gz",
+        "bam_index": "bam/SYN-TB-0033.bam.bai",
+        "report": "reports/SYN-TB-0033_report.html"
+      }
+    }
+  ]
+}

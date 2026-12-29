@@ -1,0 +1,4 @@
+sample_id,batch_id,run_code,platform,q30_pct,mean_depth,pct_mapped,breadth_10x_pct,contamination_pct,qc_status,qc_reasons,report_path
+SYN-TB-0029,BATCH-ILL-SYN-01,RUN-ILL-2604-01,illumina,92.4,84.2,98.6,99.1,0.4,PASS,,reports/multiqc_SYN-TB-0029.html
+SYN-TB-0033,BATCH-ILL-SYN-01,RUN-ILL-2604-01,illumina,91.1,68.5,97.9,98.4,0.8,PASS,,reports/multiqc_SYN-TB-0033.html
+SYN-TB-0037,BATCH-ILL-SYN-01,RUN-ILL-2604-01,illumina,82.0,14.3,91.2,86.5,2.9,WARN,LOW_MEAN_DEPTH,reports/multiqc_SYN-TB-0037.html
