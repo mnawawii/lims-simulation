@@ -11,6 +11,7 @@ const seqSvc = require('./sequencing_service.js');
 const impSvc = require('./import_service.js');
 const sopSvc = require('./sop_service.js');
 const invSvc = require('./inventory_service.js');
+const analyticsSvc = require('./analytics_service.js');
 const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
@@ -25,7 +26,7 @@ function createApp(pool) {
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 8, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 9, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
   // API v1 router with RBAC actor extraction
@@ -464,6 +465,51 @@ function createApp(pool) {
   api.post('/equipment/:equipmentRef/log', asyncHandler(async (req, res) => {
     const result = await invSvc.logEquipmentEvent(pool, req.actor, req.params.equipmentRef, req.body || {});
     res.status(201).json(result);
+  }));
+
+  // ---- Phase 9: Operational Dashboard, In-App Notifications, Master Search & Role-Masked Export ----
+  api.get('/dashboard/summary', asyncHandler(async (req, res) => {
+    const summary = await analyticsSvc.getDashboardSummary(pool, req.actor);
+    res.json(summary);
+  }));
+
+  api.get('/notifications', asyncHandler(async (req, res) => {
+    const includeAcknowledged = req.query.include_acknowledged === 'true';
+    const data = await analyticsSvc.listNotifications(pool, req.actor, { includeAcknowledged });
+    res.json(data);
+  }));
+
+  api.post('/notifications/ack', asyncHandler(async (req, res) => {
+    const result = await analyticsSvc.acknowledgeNotification(pool, req.actor, req.body && req.body.notif_key);
+    res.json(result);
+  }));
+
+  api.get('/master/samples', asyncHandler(async (req, res) => {
+    const data = await analyticsSvc.searchMasterSamples(pool, req.actor, req.query || {});
+    res.json(data);
+  }));
+
+  api.get('/master/export', asyncHandler(async (req, res) => {
+    const exp = await analyticsSvc.exportMasterSamples(pool, req.actor, req.query || {});
+    res.setHeader('Content-Type', exp.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exp.filename}"`);
+    res.setHeader('X-Lims-Export-Rows', String(exp.row_count));
+    res.send(exp.content);
+  }));
+
+  api.get('/master/views', asyncHandler(async (req, res) => {
+    const views = await analyticsSvc.listSavedViews(pool, req.actor);
+    res.json({ views });
+  }));
+
+  api.post('/master/views', asyncHandler(async (req, res) => {
+    const view = await analyticsSvc.createSavedView(pool, req.actor, req.body || {});
+    res.status(201).json({ view });
+  }));
+
+  api.delete('/master/views/:viewId', asyncHandler(async (req, res) => {
+    const result = await analyticsSvc.deleteSavedView(pool, req.actor, req.params.viewId);
+    res.json(result);
   }));
 
   app.use('/api/v1', api);
