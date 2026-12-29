@@ -17,7 +17,9 @@
     "test:phase6": "node --test tests/test_phase6_result_import.mjs",
     "test:phase7": "node --test tests/test_phase7_sops.mjs",
     "test:phase8": "node --test tests/test_phase8_inventory_equipment.mjs",
-    "test": "node --test --test-concurrency=1 tests/test_lims_contracts.mjs tests/test_phase2_workflow.mjs tests/test_phase3_lineage_storage.mjs tests/test_phase4_qc_controls.mjs tests/test_phase5_batches_sequencing.mjs tests/test_phase6_result_import.mjs tests/test_phase7_sops.mjs tests/test_phase8_inventory_equipment.mjs"
+    "test:phase9": "node --test tests/test_phase9_dashboard_search_export.mjs",
+    "bench:phase9": "node scripts/benchmark_phase9.mjs",
+    "test": "node --test --test-concurrency=1 tests/test_lims_contracts.mjs tests/test_phase2_workflow.mjs tests/test_phase3_lineage_storage.mjs tests/test_phase4_qc_controls.mjs tests/test_phase5_batches_sequencing.mjs tests/test_phase6_result_import.mjs tests/test_phase7_sops.mjs tests/test_phase8_inventory_equipment.mjs tests/test_phase9_dashboard_search_export.mjs"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
