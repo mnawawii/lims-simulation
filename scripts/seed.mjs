@@ -1,0 +1,317 @@
+#!/usr/bin/env node
+/**
+ * Idempotent synthetic seed dataset for LIMS-Target (40 obviously synthetic TB research samples).
+ * ZERO real patient data. All names, DOBs, IDs, and clinical/lab histories are 100% fictional.
+ */
+import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { createPool } = require('../server/db.js');
+const wf = require('../server/workflow_service.js');
+
+const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
+const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
+const SUP_ACTOR = { id: 'Supervisor Sintetis B', role: 'lab_supervisor' };
+
+function daysAgo(days) {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+const STAGE_ORDER = [
+  'received',
+  'decontamination',
+  'xpert',
+  'extraction',
+  'pcr',
+  'library_prep',
+  'sequencing',
+  'analysis',
+  'completed'
+];
+
+function buildSeedSpecs() {
+  const specs = [];
+  let idx = 1;
+  const nextId = () => `SYN-TB-${String(idx++).padStart(4, '0')}`;
+
+  // Group A (6): Received (3) & Decontamination (3) — includes 1 stuck sample > 2d/3d SLA
+  for (let i = 0; i < 3; i++) {
+    specs.push({
+      id: nextId(),
+      name: `Pasien Sintetis ${String(idx - 1).padStart(3, '0')}`,
+      ref: `RUJ-SYN-${String(idx - 1).padStart(3, '0')}`,
+      receivedDaysAgo: i === 0 ? 5 : 1, // #1 stuck > 2d threshold at received
+      steps: []
+    });
+  }
+  for (let i = 0; i < 3; i++) {
+    specs.push({
+      id: nextId(),
+      name: `Pasien Sintetis ${String(idx - 1).padStart(3, '0')}`,
+      ref: `RUJ-SYN-${String(idx - 1).padStart(3, '0')}`,
+      receivedDaysAgo: i === 0 ? 8 : 2, // #4 stuck > 3d threshold at decontamination
+      steps: [{ outcome: 'pass', processedDaysAgo: i === 0 ? 6 : 1.5, notes: 'Sputum diterima baik, lanjut dekontaminasi A/B/C' }]
+    });
+  }
+
+  // Group B (8): Xpert MTB/RIF Ultra — 5 completed/advancing (including MTB Not Detected continuing!), 2 errors in decision queue, 1 stopped
+  for (let i = 0; i < 8; i++) {
+    const id = nextId();
+    const num = String(idx - 1).padStart(3, '0');
+    if (i < 2) {
+      // Xpert error -> stays in decision_needed queue
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 6 + i,
+        steps: [
+          { outcome: 'pass', processedDaysAgo: 5.5 + i, notes: 'Sputum diterima' },
+          { outcome: 'pass', processedDaysAgo: 4.5 + i, notes: 'Dekontaminasi selesai -> tabung A, B, C' },
+          { outcome: 'error', processedDaysAgo: 3.5 + i, notes: 'Xpert MTB/RIF Ultra: Error 5007 (probe check gagal)' }
+        ]
+      });
+    } else if (i === 2) {
+      // Xpert error -> explicit STOP decision
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 10,
+        steps: [
+          { outcome: 'pass', processedDaysAgo: 9.5, notes: 'Sputum diterima' },
+          { outcome: 'pass', processedDaysAgo: 8.5, notes: 'Dekontaminasi -> tabung A, B, C' },
+          { outcome: 'error', processedDaysAgo: 7.5, notes: 'Xpert invalid, volume sputum kurang' }
+        ],
+        decision: { decision: 'stop', reason: 'Volume sampel tidak mencukupi untuk pengulangan Xpert maupun ekstraksi' }
+      });
+    } else if (i < 5) {
+      // MTB Not Detected -> explicitly continues to DNA extraction!
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 7,
+        steps: [
+          { outcome: 'pass', processedDaysAgo: 6.5, notes: 'Sputum diterima' },
+          { outcome: 'pass', processedDaysAgo: 5.5, notes: 'Dekontaminasi -> A/B/C' },
+          { outcome: 'mtb_not_detected', processedDaysAgo: 4.5, notes: 'Xpert MTB Not Detected — tetap dilanjutkan ke ekstraksi DNA sesuai protokol riset' }
+        ]
+      });
+    } else {
+      // MTB Detected -> at Xpert or extraction
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 5,
+        steps: [
+          { outcome: 'pass', processedDaysAgo: 4.5, notes: 'Sputum diterima' },
+          { outcome: 'pass', processedDaysAgo: 3.5, notes: 'Dekontaminasi -> A/B/C' },
+          { outcome: 'mtb_detected', processedDaysAgo: 2.5, notes: 'Xpert MTB Detected (RIF-R/S sintetis)' }
+        ]
+      });
+    }
+  }
+
+  // Group C (8): DNA Extraction & QC — 2 QC fail in queue, 1 QC fail -> CONTINUE override, 1 QC fail -> REPEAT using backup tube C, 4 normal
+  for (let i = 0; i < 8; i++) {
+    const id = nextId();
+    const num = String(idx - 1).padStart(3, '0');
+    const baseSteps = [
+      { outcome: 'pass', processedDaysAgo: 12, notes: 'Sputum diterima' },
+      { outcome: 'pass', processedDaysAgo: 11, notes: 'Dekontaminasi -> A/B/C' },
+      { outcome: 'mtb_detected', processedDaysAgo: 10, notes: 'Xpert MTB Detected (tabung A)' }
+    ];
+    if (i < 2) {
+      // Extraction QC fail -> waiting in decision queue
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 13 + i,
+        steps: [
+          ...baseSteps,
+          { outcome: 'qc_fail', processedDaysAgo: 8, notes: 'Konsentrasi DNA rendah (< 1 ng/uL) dari tabung B; tabung C tersedia' }
+        ]
+      });
+    } else if (i === 2) {
+      // Extraction QC fail -> explicit CONTINUE override to PCR
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 14,
+        steps: [
+          ...baseSteps,
+          { outcome: 'qc_fail', processedDaysAgo: 9, notes: 'Rasio A260/280 sedikit di bawah ambang (1.55)' }
+        ],
+        decision: { decision: 'continue', reason: 'Konsentrasi cukup untuk PCR target; disetujui lanjut oleh supervisor' }
+      });
+    } else if (i === 3) {
+      // Extraction QC fail -> explicit REPEAT using backup tube C -> then PASS to PCR
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: 15,
+        steps: [
+          ...baseSteps,
+          { outcome: 'qc_fail', processedDaysAgo: 10, notes: 'Ekstraksi tabung B gagal QC' }
+        ],
+        decision: { decision: 'repeat', reason: 'Ulang ekstraksi DNA menggunakan tabung cadangan C' },
+        postDecisionSteps: [
+          { outcome: 'pass', processedDaysAgo: 0, notes: 'Ekstraksi ulang tabung C lulus QC (12.4 ng/uL)' }
+        ]
+      });
+    } else {
+      // Normal extraction -> PCR (make one stuck > 5d at PCR)
+      specs.push({
+        id,
+        name: `Pasien Sintetis ${num}`,
+        ref: `RUJ-SYN-${num}`,
+        receivedDaysAgo: i === 4 ? 18 : 10,
+        steps: [
+          { outcome: 'pass', processedDaysAgo: i === 4 ? 17 : 9, notes: 'Sputum diterima' },
+          { outcome: 'pass', processedDaysAgo: i === 4 ? 16 : 8, notes: 'Dekontaminasi -> A/B/C' },
+          { outcome: 'mtb_detected', processedDaysAgo: i === 4 ? 15 : 7, notes: 'Xpert MTB Detected' },
+          { outcome: 'pass', processedDaysAgo: i === 4 ? 14 : 6, notes: 'Ekstraksi DNA lulus QC' }
+        ]
+      });
+    }
+  }
+
+  // Group D (6): PCR (3) & Library Prep (3)
+  for (let i = 0; i < 6; i++) {
+    const id = nextId();
+    const num = String(idx - 1).padStart(3, '0');
+    const isLibPrep = i >= 3;
+    const steps = [
+      { outcome: 'pass', processedDaysAgo: 14, notes: 'Sputum diterima' },
+      { outcome: 'pass', processedDaysAgo: 13, notes: 'Dekontaminasi -> A/B/C' },
+      { outcome: 'mtb_detected', processedDaysAgo: 12, notes: 'Xpert MTB Detected' },
+      { outcome: 'pass', processedDaysAgo: 10, notes: 'Ekstraksi DNA lulus QC' },
+      { outcome: 'pass', processedDaysAgo: 8, notes: 'Amplifikasi PCR berhasil' }
+    ];
+    if (isLibPrep) {
+      steps.push({ outcome: 'pass', processedDaysAgo: 6, notes: 'Preparasi library selesai (indeks sintetis)' });
+    }
+    specs.push({
+      id,
+      name: `Pasien Sintetis ${num}`,
+      ref: `RUJ-SYN-${num}`,
+      receivedDaysAgo: 15,
+      steps
+    });
+  }
+
+  // Group E (12): Sequencing (4) & Analysis/Completed (8) across Illumina, Nanopore, GeneMind, HUGO
+  const platforms = ['Illumina', 'Nanopore', 'GeneMind', 'HUGO'];
+  for (let i = 0; i < 12; i++) {
+    const id = nextId();
+    const num = String(idx - 1).padStart(3, '0');
+    const plat = platforms[i % platforms.length];
+    const isCompleted = i >= 4;
+    const isAnalysisFail = i === 11;
+    const steps = [
+      { outcome: 'pass', processedDaysAgo: 20, notes: 'Sputum diterima' },
+      { outcome: 'pass', processedDaysAgo: 19, notes: 'Dekontaminasi -> A/B/C' },
+      { outcome: i % 3 === 0 ? 'mtb_not_detected' : 'mtb_detected', processedDaysAgo: 18, notes: 'Uji Xpert selesai' },
+      { outcome: 'pass', processedDaysAgo: 16, notes: 'Ekstraksi DNA lulus QC' },
+      { outcome: 'pass', processedDaysAgo: 14, notes: 'PCR selesai' },
+      { outcome: 'pass', processedDaysAgo: 12, notes: `Library prep untuk platform ${plat}` }
+    ];
+    if (isCompleted) {
+      steps.push({ outcome: 'pass', processedDaysAgo: 9, notes: `Sequencing ${plat} selesai` });
+      if (isAnalysisFail) {
+        steps.push({ outcome: 'qc_fail', processedDaysAgo: 5, notes: `Analisis ${plat}: QC FAIL (LOW_MEAN_DEPTH), menunggu keputusan` });
+      } else {
+        steps.push({ outcome: 'pass', processedDaysAgo: 4, notes: `Analisis bioinformatika ${plat} selesai (QC PASS)` });
+      }
+    }
+    specs.push({
+      id,
+      name: `Pasien Sintetis ${num}`,
+      ref: `RUJ-SYN-${num}`,
+      receivedDaysAgo: 21,
+      steps
+    });
+  }
+
+  return specs;
+}
+
+export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
+  const pool = createPool(databaseUrl);
+  try {
+    const specs = buildSeedSpecs();
+    let inserted = 0;
+    let skipped = 0;
+
+    for (const spec of specs) {
+      const exists = await pool.query('SELECT 1 FROM samples WHERE sample_id = $1', [spec.id]);
+      if (exists.rows.length > 0) {
+        skipped++;
+        continue;
+      }
+
+      await wf.createSample(pool, SEED_ACTOR, {
+        sample_id: spec.id,
+        specimen_type: 'Sputum',
+        referral_code: spec.ref,
+        received_at: daysAgo(spec.receivedDaysAgo),
+        patient: {
+          full_name: spec.name,
+          date_of_birth: '1990-01-01',
+          sex: 'Tidak disebutkan',
+          address: 'Alamat Sintetis (Data Fiktif)'
+        },
+        notes: 'Seed sintetis awal'
+      });
+
+      for (const st of spec.steps) {
+        await wf.recordStageOutcome(pool, LAB_ACTOR, spec.id, {
+          outcome: st.outcome,
+          processed_at: daysAgo(st.processedDaysAgo),
+          operator: LAB_ACTOR.id,
+          notes: st.notes
+        });
+      }
+
+      if (spec.decision) {
+        await wf.recordDecision(pool, SUP_ACTOR, spec.id, spec.decision);
+      }
+
+      if (spec.postDecisionSteps) {
+        for (const st of spec.postDecisionSteps) {
+          await wf.recordStageOutcome(pool, LAB_ACTOR, spec.id, {
+            outcome: st.outcome,
+            processed_at: st.processedDaysAgo ? daysAgo(st.processedDaysAgo) : new Date(Date.now() + 1000).toISOString(),
+            operator: LAB_ACTOR.id,
+            notes: st.notes
+          });
+        }
+      }
+
+      inserted++;
+    }
+
+    return { total: specs.length, inserted, skipped };
+  } finally {
+    await pool.end();
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runSeed()
+    .then((res) => {
+      console.log(JSON.stringify(res, null, 2));
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}
