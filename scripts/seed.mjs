@@ -15,6 +15,7 @@ const ls = require('../server/lineage_storage_service.js');
 const qcSvc = require('../server/qc_service.js');
 const seqSvc = require('../server/sequencing_service.js');
 const sopSvc = require('../server/sop_service.js');
+const invSvc = require('../server/inventory_service.js');
 
 const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
 const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
@@ -315,7 +316,19 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
     // Phase 7: idempotently seed generic synthetic SOPs (v1+v2) and v1-pinned execution
     const sopStats = await seedSyntheticSops(pool);
 
-    return { total: specs.length, inserted, skipped, lineage: lineageStats, qc: qcStats, sequencing: seqStats, sops: sopStats };
+    // Phase 8: idempotently seed synthetic reagent inventory and equipment registry
+    const invStats = await seedInventoryAndEquipment(pool);
+
+    return {
+      total: specs.length,
+      inserted,
+      skipped,
+      lineage: lineageStats,
+      qc: qcStats,
+      sequencing: seqStats,
+      sops: sopStats,
+      inventory: invStats
+    };
   } finally {
     await pool.end();
   }
@@ -702,6 +715,158 @@ async function seedSyntheticSops(pool) {
   }
 
   return { sopsCreated, executionsCreated };
+}
+
+function dateOffsetIso(daysFromToday) {
+  return new Date(Date.now() + daysFromToday * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function seedInventoryAndEquipment(pool) {
+  let reagentsCreated = 0;
+  let equipmentCreated = 0;
+
+  const syntheticReagents = [
+    {
+      reagent_code: 'REG-SYN-001',
+      name: 'Kit Ekstraksi DNA Sintetis (Kolom Silika)',
+      category: 'kit',
+      lot_number: 'LOT-EXT-SYN-26A',
+      expiry_date: dateOffsetIso(180),
+      quantity: 96,
+      unit: 'rxn',
+      min_stock: 20,
+      storage_location: 'Kulkas Reagen 4°C — Rak 1',
+      notes: 'Stok sehat sintetis untuk ekstraksi DNA'
+    },
+    {
+      reagent_code: 'REG-SYN-002',
+      name: 'Kartrid Xpert MTB/RIF Ultra [SINTETIS]',
+      category: 'consumable',
+      lot_number: 'LOT-XPT-SYN-26B',
+      expiry_date: dateOffsetIso(14),
+      quantity: 8,
+      unit: 'cartridge',
+      min_stock: 15,
+      storage_location: 'Lemari Suhu Ruang 22°C — Rak B',
+      notes: 'Stok rendah & mendekati kedaluwarsa (uji peringatan)'
+    },
+    {
+      reagent_code: 'REG-SYN-003',
+      name: 'Master Mix PCR Target TB [SINTETIS - KEDALUWARSA]',
+      category: 'reagent',
+      lot_number: 'LOT-PCR-SYN-25Z',
+      expiry_date: dateOffsetIso(-20),
+      quantity: 40,
+      unit: 'rxn',
+      min_stock: 10,
+      storage_location: 'Freezer -20°C — Rak 2',
+      notes: 'Lot sintetis kedaluwarsa untuk demonstrasi peringatan pemakaian'
+    },
+    {
+      reagent_code: 'REG-SYN-004',
+      name: 'Illumina DNA Prep Library Kit [SINTETIS]',
+      category: 'kit',
+      lot_number: 'LOT-ILL-2604A',
+      expiry_date: dateOffsetIso(240),
+      quantity: 48,
+      unit: 'rxn',
+      min_stock: 12,
+      storage_location: 'Freezer -20°C — Rak 1',
+      notes: 'Kit sintetis terhubung dengan BATCH-ILL-SYN-01'
+    }
+  ];
+
+  for (const r of syntheticReagents) {
+    const ex = await pool.query('SELECT 1 FROM reagent_inventory WHERE reagent_code = $1', [r.reagent_code]);
+    if (ex.rows.length > 0) continue;
+    await invSvc.createReagent(pool, SUP_ACTOR, r);
+    reagentsCreated++;
+  }
+
+  // Record 1 synthetic usage linked to BATCH-ILL-SYN-01 if not yet logged
+  const uEx = await pool.query(
+    `SELECT 1 FROM reagent_usage_logs u
+       JOIN reagent_inventory r ON r.reagent_id = u.reagent_id
+      WHERE r.reagent_code = 'REG-SYN-004' AND u.linked_batch_id = 'BATCH-ILL-SYN-01'`
+  );
+  if (uEx.rows.length === 0) {
+    const bEx = await pool.query("SELECT 1 FROM sequencing_batches WHERE batch_id = 'BATCH-ILL-SYN-01'");
+    if (bEx.rows.length > 0) {
+      await invSvc.recordReagentUsage(pool, LAB_ACTOR, 'REG-SYN-004', {
+        quantity_used: 3,
+        linked_batch_id: 'BATCH-ILL-SYN-01',
+        notes: 'Pemakaian sintetis untuk 3 sampel pada BATCH-ILL-SYN-01'
+      });
+    }
+  }
+
+  const syntheticEquipment = [
+    {
+      equipment_code: 'EQ-SYN-001',
+      name: 'GeneXpert XVI Modul [SINTETIS]',
+      equipment_type: 'xpert',
+      serial_number: 'SN-GX-SYN-001',
+      location: 'Ruang BSL-2A',
+      status: 'operational',
+      last_calibration_date: dateOffsetIso(-90),
+      next_calibration_date: dateOffsetIso(275),
+      last_maintenance_date: dateOffsetIso(-30),
+      next_maintenance_date: dateOffsetIso(60),
+      calibration_interval_days: 365,
+      notes: 'Instrumen Xpert sintetis aktif'
+    },
+    {
+      equipment_code: 'EQ-SYN-002',
+      name: 'Thermal Cycler PCR-96 [SINTETIS - KALIBRASI TERLAMBAT]',
+      equipment_type: 'pcr_cycler',
+      serial_number: 'SN-PCR-SYN-002',
+      location: 'Ruang Pre-PCR',
+      status: 'operational',
+      last_calibration_date: dateOffsetIso(-395),
+      next_calibration_date: dateOffsetIso(-30),
+      last_maintenance_date: dateOffsetIso(-60),
+      next_maintenance_date: dateOffsetIso(30),
+      calibration_interval_days: 365,
+      notes: 'Kalibrasi sintetis melewati jatuh tempo untuk uji peringatan'
+    },
+    {
+      equipment_code: 'EQ-SYN-003',
+      name: 'NextSeq 1000 Sequencer [SINTETIS]',
+      equipment_type: 'sequencer',
+      serial_number: 'SN-NSQ-SYN-003',
+      location: 'Ruang Sekuensing',
+      status: 'operational',
+      last_calibration_date: dateOffsetIso(-45),
+      next_calibration_date: dateOffsetIso(320),
+      last_maintenance_date: dateOffsetIso(-15),
+      next_maintenance_date: dateOffsetIso(75),
+      calibration_interval_days: 365,
+      notes: 'Platform sekuensing sintetis operasional'
+    },
+    {
+      equipment_code: 'EQ-SYN-004',
+      name: 'Sentrifus Dingin 4°C [SINTETIS]',
+      equipment_type: 'centrifuge',
+      serial_number: 'SN-CNT-SYN-004',
+      location: 'Ruang Dekontaminasi BSL-2',
+      status: 'maintenance',
+      last_calibration_date: dateOffsetIso(-180),
+      next_calibration_date: dateOffsetIso(185),
+      last_maintenance_date: dateOffsetIso(-100),
+      next_maintenance_date: dateOffsetIso(-5),
+      calibration_interval_days: 365,
+      notes: 'Sedang dalam perawatan berkala sintetis'
+    }
+  ];
+
+  for (const eq of syntheticEquipment) {
+    const ex = await pool.query('SELECT 1 FROM equipment_registry WHERE equipment_code = $1', [eq.equipment_code]);
+    if (ex.rows.length > 0) continue;
+    await invSvc.createEquipment(pool, SUP_ACTOR, eq);
+    equipmentCreated++;
+  }
+
+  return { reagentsCreated, equipmentCreated };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
