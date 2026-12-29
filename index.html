@@ -229,6 +229,7 @@
   <script src="js/sequencing_ui.js"></script>
   <script src="js/imports_ui.js"></script>
   <script src="js/sop_ui.js"></script>
+  <script src="js/inventory_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -241,6 +242,7 @@
       const SEQ = window.LimsSequencingUI;
       const IMP = window.LimsImportsUI;
       const SOP = window.LimsSopUI;
+      const INV = window.LimsInventoryUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -303,6 +305,7 @@
         'Batch & Sequencing': 'M4 5h16v4H4zM4 11h16v4H4zM4 17h10v3H4z',
         'Impor Hasil': 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2',
         'SOP & Checklist': 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
+        'Inventaris & Alat': 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
         'Tahapan Workflow': 'M4 6h4v4H4zM10 10h4v4h-4zM16 14h4v4h-4z',
         'Registrasi': 'M12 5v14M5 12h14',
         'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
@@ -568,6 +571,10 @@
 
         'SOP & Checklist'() {
           return SOP.renderSopView(role);
+        },
+
+        'Inventaris & Alat'() {
+          return INV.renderInventoryView(role);
         },
 
         Registrasi() {
@@ -895,6 +902,8 @@
           IMP.loadJobs(role).then(() => draw());
         } else if (SOP && targetPage === 'SOP & Checklist') {
           SOP.loadAll(role).then(() => draw());
+        } else if (INV && targetPage === 'Inventaris & Alat') {
+          INV.loadAll(role).then(() => draw());
         }
       }
 
@@ -951,6 +960,11 @@
       });
 
       document.addEventListener('click', e => {
+        const invEl = e.target.closest('[data-inv]');
+        if (invEl && INV) {
+          INV.handleAction(invEl.dataset.inv, role, () => draw());
+          return;
+        }
         const sopEl = e.target.closest('[data-sop]');
         if (sopEl && SOP) {
           SOP.handleAction(
