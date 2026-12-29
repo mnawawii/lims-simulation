@@ -949,8 +949,12 @@ async function getSampleTimeline(pool, actor, inputSampleId) {
         action: a.action,
         entity_type: a.entity_type,
         entity_id: masked ? sample.research_code : a.entity_id,
-        before_json: a.before_json,
-        after_json: a.after_json
+        before_json: masked && a.before_json
+          ? JSON.parse(maskFreeText(JSON.stringify(a.before_json), maskPairs, piiNames))
+          : a.before_json,
+        after_json: masked && a.after_json
+          ? JSON.parse(maskFreeText(JSON.stringify(a.after_json), maskPairs, piiNames))
+          : a.after_json
       }))
     };
   } finally {

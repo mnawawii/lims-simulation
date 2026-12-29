@@ -267,6 +267,17 @@ test('4. TAT & stuck-sample flagging + Researcher server-side masking & append-o
   assert.equal(serializedBoard.includes(stuckId), false, 'Raw sample_id must never appear in researcher board response');
   assert.equal(serializedBoard.includes('Pasien Rahasia Sintetis'), false, 'Patient PII must never appear in researcher board response');
 
+  // Researcher timeline lookup by RES-#### must also mask audit before_json/after_json
+  const resCode = boardRes.body.columns
+    .flatMap((c) => c.samples)
+    .find((s) => s.current_stage_key === 'received' && s.tat.is_stuck).sample_id;
+  assert.match(resCode, /^RES-\d{4}$/);
+  const tlRes = await api(`/samples/${resCode}/timeline`, { role: 'researcher' });
+  assert.equal(tlRes.status, 200);
+  const serializedTl = JSON.stringify(tlRes.body);
+  assert.equal(serializedTl.includes(stuckId), false, 'Raw sample_id must never leak in researcher timeline or audit JSON');
+  assert.equal(serializedTl.includes('Pasien Rahasia Sintetis'), false, 'Patient PII must never leak in researcher timeline');
+
   // Researcher cannot write
   const deniedWrite = await api('/samples', {
     method: 'POST',
