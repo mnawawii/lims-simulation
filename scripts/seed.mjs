@@ -16,6 +16,8 @@ const qcSvc = require('../server/qc_service.js');
 const seqSvc = require('../server/sequencing_service.js');
 const sopSvc = require('../server/sop_service.js');
 const invSvc = require('../server/inventory_service.js');
+const authSvc = require('../server/auth_service.js');
+const compSvc = require('../server/compliance_service.js');
 
 const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
 const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
@@ -319,6 +321,9 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
     // Phase 8: idempotently seed synthetic reagent inventory and equipment registry
     const invStats = await seedInventoryAndEquipment(pool);
 
+    // Phase 10: idempotently seed synthetic user accounts & backfill AES-256-GCM PII encryption
+    const secStats = await seedSecurityAccountsAndEncryption(pool);
+
     return {
       total: specs.length,
       inserted,
@@ -327,7 +332,8 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
       qc: qcStats,
       sequencing: seqStats,
       sops: sopStats,
-      inventory: invStats
+      inventory: invStats,
+      security: secStats
     };
   } finally {
     await pool.end();
@@ -867,6 +873,25 @@ async function seedInventoryAndEquipment(pool) {
   }
 
   return { reagentsCreated, equipmentCreated };
+}
+
+async function seedSecurityAccountsAndEncryption(pool) {
+  const syntheticUsers = [
+    { username: 'admin_syn', display_name: 'Admin Sintetis', role: 'admin', password: 'SynAdmin#2026!' },
+    { username: 'sup_syn', display_name: 'Supervisor Sintetis B', role: 'lab_supervisor', password: 'SynSuper#2026!' },
+    { username: 'lab_syn', display_name: 'Petugas Sintetis A', role: 'lab_technician', password: 'SynLabTech#2026!' },
+    { username: 'clin_syn', display_name: 'Klinis Sintetis C', role: 'clinical_officer', password: 'SynClinic#2026!' },
+    { username: 'res_syn', display_name: 'Peneliti Sintetis D', role: 'researcher', password: 'SynResearch#2026!' }
+  ];
+  let usersCreated = 0;
+  for (const u of syntheticUsers) {
+    const ex = await pool.query('SELECT 1 FROM users WHERE username = $1', [u.username]);
+    if (ex.rows.length > 0) continue;
+    await authSvc.createUser(pool, SEED_ACTOR, u, { bypassAuth: true });
+    usersCreated++;
+  }
+  const encRes = await compSvc.encryptExistingPiiRows(pool);
+  return { usersCreated, piiEncryptedBackfilled: encRes.encrypted };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

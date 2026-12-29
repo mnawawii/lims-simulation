@@ -231,6 +231,7 @@
   <script src="js/sop_ui.js"></script>
   <script src="js/inventory_ui.js"></script>
   <script src="js/dashboard_search_ui.js"></script>
+  <script src="js/security_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -245,6 +246,7 @@
       const SOP = window.LimsSopUI;
       const INV = window.LimsInventoryUI;
       const AN = window.LimsAnalyticsUI;
+      const SEC = window.LimsSecurityUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -318,6 +320,7 @@
         'Pencarian': 'M10 4a6 6 0 110 12 6 6 0 010-12zm5 11l5 5',
         'Permintaan': 'M6 3h12v18H6zM9 8h6M9 12h6',
         'Laporan': 'M5 20V10M12 20V4M19 20v-7',
+        'Keamanan & Kepatuhan': 'M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z',
         'Pengaturan': 'M4 7h16M4 17h16M9 4v6M15 14v6'
       };
 
@@ -587,6 +590,10 @@
 
         'Tabel Master & Ekspor'() {
           return AN.renderMasterView(role);
+        },
+
+        'Keamanan & Kepatuhan'() {
+          return SEC.renderSecurityView(role);
         },
 
         Registrasi() {
@@ -920,6 +927,8 @@
           AN.loadDashboard(role).then(() => draw());
         } else if (AN && targetPage === 'Tabel Master & Ekspor') {
           AN.loadMaster(role).then(() => draw());
+        } else if (SEC && targetPage === 'Keamanan & Kepatuhan') {
+          SEC.loadAll(role).then(() => draw());
         }
       }
 
@@ -980,6 +989,11 @@
       });
 
       document.addEventListener('click', e => {
+        const secEl = e.target.closest('[data-sec]');
+        if (secEl && SEC) {
+          SEC.handleAction(secEl.dataset.sec, role, () => draw());
+          return;
+        }
         const anEl = e.target.closest('[data-an]');
         if (anEl && AN) {
           AN.handleAction(anEl.dataset.an, role, () => draw());
