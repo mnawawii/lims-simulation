@@ -7,6 +7,7 @@ const wf = require('./workflow_service.js');
 const ls = require('./lineage_storage_service.js');
 const labelsSvc = require('./labels_service.js');
 const qcSvc = require('./qc_service.js');
+const seqSvc = require('./sequencing_service.js');
 const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
@@ -21,7 +22,7 @@ function createApp(pool) {
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 4, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 5, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
   // API v1 router with RBAC actor extraction
@@ -271,6 +272,68 @@ function createApp(pool) {
   api.post('/qc/batches/:batchRef/controls', asyncHandler(async (req, res) => {
     const result = await qcSvc.recordControlSample(pool, req.actor, req.params.batchRef, req.body || {});
     res.status(201).json(result);
+  }));
+
+  // ---- Phase 5: Sequencing Platforms, Batches, Samplesheet Export & Runs ----
+  api.get('/platforms', asyncHandler(async (req, res) => {
+    const platforms = await seqSvc.listPlatforms(pool, { includeInactive: req.query.include_inactive === 'true' });
+    res.json({ platforms });
+  }));
+
+  api.post('/platforms', asyncHandler(async (req, res) => {
+    const platform = await seqSvc.createPlatform(pool, req.actor, req.body || {});
+    res.status(201).json({ platform });
+  }));
+
+  api.patch('/platforms/:platformKey', asyncHandler(async (req, res) => {
+    const platform = await seqSvc.updatePlatform(pool, req.actor, req.params.platformKey, req.body || {});
+    res.json({ platform });
+  }));
+
+  api.get('/batches', asyncHandler(async (_req, res) => {
+    const batches = await seqSvc.listBatches(pool);
+    res.json({ batches });
+  }));
+
+  api.post('/batches', asyncHandler(async (req, res) => {
+    const batch = await seqSvc.createBatch(pool, req.actor, req.body || {});
+    res.status(201).json({ batch });
+  }));
+
+  api.get('/batches/:batchId', asyncHandler(async (req, res) => {
+    const detail = await seqSvc.getBatchDetail(pool, req.actor, req.params.batchId);
+    res.json(detail);
+  }));
+
+  api.post('/batches/:batchId/items', asyncHandler(async (req, res) => {
+    const item = await seqSvc.addBatchItem(pool, req.actor, req.params.batchId, req.body || {});
+    res.status(201).json({ item });
+  }));
+
+  api.delete('/batches/:batchId/items/:batchItemId', asyncHandler(async (req, res) => {
+    const result = await seqSvc.removeBatchItem(pool, req.actor, req.params.batchId, req.params.batchItemId);
+    res.json(result);
+  }));
+
+  api.get('/batches/:batchId/samplesheet', asyncHandler(async (req, res) => {
+    const mode = req.query.mode === 'platform' ? 'platform' : 'pipeline';
+    const exported = await seqSvc.exportBatchSamplesheet(pool, req.actor, req.params.batchId, mode);
+    if (req.query.format === 'json') {
+      return res.json(exported);
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    return res.send(exported.csv);
+  }));
+
+  api.get('/runs', asyncHandler(async (_req, res) => {
+    const runs = await seqSvc.listRuns(pool);
+    res.json({ runs });
+  }));
+
+  api.post('/runs', asyncHandler(async (req, res) => {
+    const run = await seqSvc.createRun(pool, req.actor, req.body || {});
+    res.status(201).json({ run });
   }));
 
   app.use('/api/v1', api);
