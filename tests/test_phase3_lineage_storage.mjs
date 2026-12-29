@@ -36,10 +36,10 @@ async function api(path, { method = 'GET', role = 'lab_technician', user = 'Lab 
 test.before(async () => {
   // Ensure 001 + 002 are applied, then test 002 down -> up cleanly
   await runMigrations('up', TEST_DB_URL);
-  const down002 = await runMigrations('down', TEST_DB_URL);
-  assert.ok(down002.reverted.includes('002_lineage_and_storage'), '002 DOWN must revert cleanly');
-  const up002 = await runMigrations('up', TEST_DB_URL);
-  assert.ok(up002.executed.includes('002_lineage_and_storage'), '002 UP must re-apply cleanly');
+  const downAll = await runMigrations('down', TEST_DB_URL, { all: true });
+  assert.ok(downAll.reverted.includes('002_lineage_and_storage'), '002 DOWN must revert cleanly');
+  const upAll = await runMigrations('up', TEST_DB_URL);
+  assert.ok(upAll.executed.includes('002_lineage_and_storage'), '002 UP must re-apply cleanly');
 
   pool = createPool(TEST_DB_URL);
   const app = createApp(pool);
