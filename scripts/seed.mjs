@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { createPool } = require('../server/db.js');
 const wf = require('../server/workflow_service.js');
 const ls = require('../server/lineage_storage_service.js');
+const qcSvc = require('../server/qc_service.js');
 
 const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
 const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
@@ -303,7 +304,10 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
     // Phase 3: idempotently seed physical items & parent-child lineage matching each sample's stage
     const lineageStats = await seedLineageForSamples(pool);
 
-    return { total: specs.length, inserted, skipped, lineage: lineageStats };
+    // Phase 4: idempotently seed QC batches, control samples (incl. 1 failed NTC batch), and sample evaluations
+    const qcStats = await seedQcBatchesAndEvals(pool);
+
+    return { total: specs.length, inserted, skipped, lineage: lineageStats, qc: qcStats };
   } finally {
     await pool.end();
   }
@@ -420,6 +424,83 @@ async function seedLineageForSamples(pool) {
     }
   }
   return { itemsCreated, samplesSkipped };
+}
+
+async function seedQcBatchesAndEvals(pool) {
+  let batchesCreated = 0;
+  let evalsCreated = 0;
+
+  // Batch 1: Extraction QC batch with all PASSING controls
+  const b1Exists = await pool.query("SELECT 1 FROM qc_batches WHERE batch_code = 'QC-EXT-SYN-01'");
+  if (b1Exists.rows.length === 0) {
+    await qcSvc.createBatch(pool, LAB_ACTOR, {
+      batch_code: 'QC-EXT-SYN-01',
+      procedure_key: 'extraction',
+      notes: 'Batch ekstraksi DNA sintetis — seluruh kontrol lulus'
+    });
+    await qcSvc.recordControlSample(pool, LAB_ACTOR, 'QC-EXT-SYN-01', {
+      control_code: 'EXT-POS-01',
+      control_type: 'positive',
+      expected_outcome: 'DNA >= 2.0 ng/uL',
+      measured_metrics: { dna_conc_ng_ul: 14.2, a260_280: 1.86 },
+      status: 'PASS',
+      notes: 'Kontrol positif H37Rv sintetis lulus'
+    });
+    await qcSvc.recordControlSample(pool, LAB_ACTOR, 'QC-EXT-SYN-01', {
+      control_code: 'EXT-NEG-01',
+      control_type: 'negative',
+      expected_outcome: 'Tidak terdeteksi DNA (< 0.1 ng/uL)',
+      measured_metrics: { dna_conc_ng_ul: 0.02 },
+      status: 'PASS',
+      notes: 'Kontrol ekstraksi negatif bersih'
+    });
+    batchesCreated++;
+  }
+
+  // Batch 2: PCR QC batch with FAILED NTC control (flags the entire batch!)
+  const b2Exists = await pool.query("SELECT 1 FROM qc_batches WHERE batch_code = 'QC-PCR-SYN-01'");
+  if (b2Exists.rows.length === 0) {
+    await qcSvc.createBatch(pool, LAB_ACTOR, {
+      batch_code: 'QC-PCR-SYN-01',
+      procedure_key: 'pcr',
+      notes: 'Batch PCR sintetis — kontrol NTC gagal (kontaminasi amplikon)'
+    });
+    await qcSvc.recordControlSample(pool, LAB_ACTOR, 'QC-PCR-SYN-01', {
+      control_code: 'PCR-POS-01',
+      control_type: 'positive',
+      expected_outcome: 'Amplikon >= 5.0 ng/uL',
+      measured_metrics: { pcr_conc_ng_ul: 22.5 },
+      status: 'PASS',
+      notes: 'Kontrol positif PCR lulus'
+    });
+    await qcSvc.recordControlSample(pool, LAB_ACTOR, 'QC-PCR-SYN-01', {
+      control_code: 'PCR-NTC-01',
+      control_type: 'ntc',
+      expected_outcome: 'Tidak ada amplifikasi (< 0.5 ng/uL)',
+      measured_metrics: { pcr_conc_ng_ul: 6.4 },
+      status: 'FAIL',
+      reasons: ['NTC terdeteksi amplifikasi (6.4 ng/uL) — indikasi kontaminasi silang'],
+      notes: 'Seluruh batch harus ditinjau ulang sebelum lanjut ke library prep'
+    });
+    batchesCreated++;
+  }
+
+  // Seed sample QC evaluations (feed_decision_gate: false so seeded workflow states stay intact)
+  const existingEvals = await pool.query('SELECT COUNT(*)::int AS cnt FROM qc_evaluations');
+  if (existingEvals.rows[0].cnt === 0) {
+    const sampleEvals = [
+      { sample_id: 'SYN-TB-0015', procedure_key: 'extraction', batch_code: 'QC-EXT-SYN-01', metrics: { dna_conc_ng_ul: 0.6, a260_280: 1.42, a260_230: 1.1 }, notes: 'DNA rendah dari tabung B' },
+      { sample_id: 'SYN-TB-0017', procedure_key: 'extraction', batch_code: 'QC-EXT-SYN-01', metrics: { dna_conc_ng_ul: 3.1, a260_280: 1.55, a260_230: 1.65 }, notes: 'A260/280 rentang WARN' },
+      { sample_id: 'SYN-TB-0019', procedure_key: 'extraction', batch_code: 'QC-EXT-SYN-01', metrics: { dna_conc_ng_ul: 15.8, a260_280: 1.88, a260_230: 2.05 }, notes: 'Ekstraksi DNA PASS' },
+      { sample_id: 'SYN-TB-0023', procedure_key: 'pcr', batch_code: 'QC-PCR-SYN-01', metrics: { pcr_conc_ng_ul: 18.4 }, notes: 'Dalam batch PCR dengan NTC gagal' }
+    ];
+    for (const ev of sampleEvals) {
+      await qcSvc.recordEvaluation(pool, LAB_ACTOR, { ...ev, feed_decision_gate: false });
+      evalsCreated++;
+    }
+  }
+
+  return { batchesCreated, evalsCreated };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
