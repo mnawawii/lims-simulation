@@ -1,0 +1,31 @@
+'use strict';
+
+const pg = require('pg');
+
+function createPool(connectionString) {
+  const url = connectionString || process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error('DATABASE_URL is not configured.');
+  }
+  return new pg.Pool({ connectionString: url });
+}
+
+async function withTransaction(pool, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = {
+  createPool,
+  withTransaction
+};
