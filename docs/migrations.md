@@ -1,0 +1,29 @@
+# Database Migrations & Rollback Guide
+
+Every schema change in **LIMS-Target** ships as a paired, transactional SQL migration (`<NNN>_<name>.up.sql` and `<NNN>_<name>.down.sql`) executed via [`scripts/migrate.mjs`](../scripts/migrate.mjs).
+
+## Backup Before Migrating (Required in Non-Test Environments)
+
+```bash
+# Create a logical compressed backup before running any migration
+pg_dump --format=custom --no-owner "$DATABASE_URL" > "backup_$(date -u +%Y%m%dT%H%M%SZ).dump"
+```
+
+## Running Migrations
+
+```bash
+# Check applied migrations
+npm run migrate:status
+
+# Apply all pending UP migrations
+npm run migrate:up
+
+# Roll back the most recent migration
+npm run migrate:down
+```
+
+## Migration Registry
+
+| ID | Summary | Rollback Note |
+|---|---|---|
+| `001_workflow_stages` | Creates `patients_pii`, `workflow_stages`, `samples`, `sample_stage_history`, `stage_decisions`, `research_pseudonyms`, and append-only `audit_events` (with `BEFORE UPDATE OR DELETE` trigger), plus seeds 10 configurable default TB workflow stages. | `001_workflow_stages.down.sql` drops the trigger, function, and all 7 tables cleanly. Always back up data with `pg_dump` before rolling back. |

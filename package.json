@@ -1,0 +1,21 @@
+{
+  "name": "lims-target",
+  "version": "0.2.0",
+  "private": true,
+  "description": "LIMS-Target — Tuberculosis Research Laboratory Information Management System",
+  "scripts": {
+    "start": "node server/index.js",
+    "migrate:up": "node scripts/migrate.mjs up",
+    "migrate:down": "node scripts/migrate.mjs down",
+    "migrate:status": "node scripts/migrate.mjs status",
+    "seed": "node scripts/seed.mjs",
+    "test:contracts": "node --test tests/test_lims_contracts.mjs",
+    "test:phase2": "node --test tests/test_phase2_workflow.mjs",
+    "test": "node --test tests/test_lims_contracts.mjs tests/test_phase2_workflow.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pg": "^8.13.3"
+  }
+}
