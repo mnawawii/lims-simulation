@@ -91,6 +91,7 @@
     stages: null,
     timeline: null,
     sampleResults: null,
+    suggestedSops: [],
     selectedSampleId: '',
     loading: false,
     error: '',
@@ -164,6 +165,13 @@
       state.timeline = tl;
       state.stages = stagesRes.stages;
       state.sampleResults = resData;
+      const stageKey = tl && tl.sample ? tl.sample.current_stage_key : '';
+      if (stageKey) {
+        const sopRes = await apiFetch('/sops?stage_key=' + encodeURIComponent(stageKey), uiRole).catch(() => ({ sops: [] }));
+        state.suggestedSops = sopRes.sops || [];
+      } else {
+        state.suggestedSops = [];
+      }
     } catch (err) {
       state.error = err.message;
     } finally {
@@ -463,6 +471,11 @@
         <button type="button" data-a="go:Antrean Keputusan">Antrean Keputusan</button>
         <button type="button" class="p" data-ls="open_sample_lineage:${E(s.sample_id)}">Lihat Silsilah (Lineage)</button>
       </div>` +
+      (state.suggestedSops && state.suggestedSops.length
+        ? `<section class="alert-ok"><strong>SOP Disarankan untuk Tahap ${E(s.current_stage_label)}:</strong> ${
+            state.suggestedSops.map((sp) => `<button type="button" class="sm" data-sop="open_from_stage:${E(sp.sop_code)}">${E(sp.sop_code)} v${sp.current_version_no} — ${E(sp.title)}</button>`).join(' ')
+          }</section>`
+        : '') +
       piiCard +
       (root.LimsImportsUI ? root.LimsImportsUI.renderSampleResultsCards(state.sampleResults) : '') +
       actionCard +

@@ -228,6 +228,7 @@
   <script src="js/qc_ui.js"></script>
   <script src="js/sequencing_ui.js"></script>
   <script src="js/imports_ui.js"></script>
+  <script src="js/sop_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -239,6 +240,7 @@
       const QC = window.LimsQcUI;
       const SEQ = window.LimsSequencingUI;
       const IMP = window.LimsImportsUI;
+      const SOP = window.LimsSopUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -300,6 +302,7 @@
         'QC & Kontrol': 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
         'Batch & Sequencing': 'M4 5h16v4H4zM4 11h16v4H4zM4 17h10v3H4z',
         'Impor Hasil': 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2',
+        'SOP & Checklist': 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
         'Tahapan Workflow': 'M4 6h4v4H4zM10 10h4v4h-4zM16 14h4v4h-4z',
         'Registrasi': 'M12 5v14M5 12h14',
         'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
@@ -561,6 +564,10 @@
 
         'Impor Hasil'() {
           return IMP.renderImportsView(role);
+        },
+
+        'SOP & Checklist'() {
+          return SOP.renderSopView(role);
         },
 
         Registrasi() {
@@ -886,6 +893,8 @@
           SEQ.loadAll(role).then(() => draw());
         } else if (IMP && targetPage === 'Impor Hasil') {
           IMP.loadJobs(role).then(() => draw());
+        } else if (SOP && targetPage === 'SOP & Checklist') {
+          SOP.loadAll(role).then(() => draw());
         }
       }
 
@@ -942,6 +951,16 @@
       });
 
       document.addEventListener('click', e => {
+        const sopEl = e.target.closest('[data-sop]');
+        if (sopEl && SOP) {
+          SOP.handleAction(
+            sopEl.dataset.sop,
+            role,
+            () => draw(),
+            (nextPage) => { page = nextPage; draw(); window.scrollTo(0, 0); }
+          );
+          return;
+        }
         const impEl = e.target.closest('[data-imp]');
         if (impEl && IMP) {
           IMP.handleAction(impEl.dataset.imp, role, () => draw());
