@@ -8,6 +8,7 @@ const ls = require('./lineage_storage_service.js');
 const labelsSvc = require('./labels_service.js');
 const qcSvc = require('./qc_service.js');
 const seqSvc = require('./sequencing_service.js');
+const impSvc = require('./import_service.js');
 const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
@@ -22,7 +23,7 @@ function createApp(pool) {
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 5, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 6, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
   // API v1 router with RBAC actor extraction
@@ -334,6 +335,27 @@ function createApp(pool) {
   api.post('/runs', asyncHandler(async (req, res) => {
     const run = await seqSvc.createRun(pool, req.actor, req.body || {});
     res.status(201).json({ run });
+  }));
+
+  // ---- Phase 6: Result Import (Preview, Idempotent Commit, Quarantine, Sample Results) ----
+  api.post('/imports/preview', asyncHandler(async (req, res) => {
+    const preview = await impSvc.previewImport(pool, req.actor, req.body || {});
+    res.json(preview);
+  }));
+
+  api.post('/imports/commit', asyncHandler(async (req, res) => {
+    const result = await impSvc.commitImport(pool, req.actor, req.body || {});
+    res.status(result.status === 'duplicate_skipped' ? 200 : 201).json(result);
+  }));
+
+  api.get('/imports/jobs', asyncHandler(async (req, res) => {
+    const data = await impSvc.listImportJobs(pool, req.actor, { limit: req.query.limit });
+    res.json(data);
+  }));
+
+  api.get('/samples/:sampleId/results', asyncHandler(async (req, res) => {
+    const data = await impSvc.getSampleResults(pool, req.actor, req.params.sampleId);
+    res.json(data);
   }));
 
   app.use('/api/v1', api);
