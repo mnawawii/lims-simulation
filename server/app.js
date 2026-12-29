@@ -12,26 +12,122 @@ const impSvc = require('./import_service.js');
 const sopSvc = require('./sop_service.js');
 const invSvc = require('./inventory_service.js');
 const analyticsSvc = require('./analytics_service.js');
+const authSvc = require('./auth_service.js');
+const compSvc = require('./compliance_service.js');
+const { parseCookies, securityHeadersMiddleware, createRateLimiter } = require('./security_middleware.js');
 const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-function createApp(pool) {
+function createApp(pool, options = {}) {
   const app = express();
   const repoRoot = path.resolve(__dirname, '..');
 
+  app.disable('x-powered-by');
+  app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '2mb' }));
+
+  const authLimiter = createRateLimiter({
+    windowMs: options.authRateWindowMs || 60000,
+    max: options.authRateLimit || 30,
+    keyPrefix: 'auth'
+  });
+  const apiLimiter = createRateLimiter({
+    windowMs: options.apiRateWindowMs || 60000,
+    max: options.apiRateLimit || 600,
+    keyPrefix: 'api'
+  });
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 9, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 10, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
-  // API v1 router with RBAC actor extraction
+  // Public auth endpoints (login/logout) with stricter rate limiting
+  app.post('/api/v1/auth/login', authLimiter, asyncHandler(async (req, res) => {
+    const result = await authSvc.login(pool, {
+      username: req.body && req.body.username,
+      password: req.body && req.body.password,
+      totp_code: req.body && req.body.totp_code,
+      ip_address: req.ip || '',
+      user_agent: req.headers['user-agent'] || ''
+    });
+    if (result.mfa_required) {
+      return res.status(200).json(result);
+    }
+    const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.setHeader(
+      'Set-Cookie',
+      `${authSvc.SESSION_COOKIE_NAME}=${encodeURIComponent(result.token)}; HttpOnly; SameSite=Lax; Path=/${secureFlag}`
+    );
+    return res.json(result);
+  }));
+
+  app.post('/api/v1/auth/logout', asyncHandler(async (req, res) => {
+    const cookies = parseCookies(req);
+    const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const rawToken = cookies[authSvc.SESSION_COOKIE_NAME] || bearer;
+    await authSvc.logout(pool, rawToken);
+    res.setHeader('Set-Cookie', `${authSvc.SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+    res.json({ ok: true });
+  }));
+
+  // API v1 router with session-first + dev-header fallback actor extraction
   const api = express.Router();
-  api.use(actorMiddleware);
+  api.use(apiLimiter);
+  api.use(asyncHandler(async (req, res, next) => {
+    const cookies = parseCookies(req);
+    const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const rawToken = cookies[authSvc.SESSION_COOKIE_NAME] || bearer;
+    if (rawToken) {
+      const sess = await authSvc.resolveSession(pool, rawToken);
+      if (sess) {
+        req.actor = {
+          id: sess.username,
+          username: sess.username,
+          user_id: sess.user_id,
+          display_name: sess.display_name,
+          role: sess.role,
+          mfa_enabled: sess.mfa_enabled,
+          auth_mode: 'session'
+        };
+        return next();
+      }
+      if (!req.headers['x-lims-role']) {
+        return res.status(401).json({ error: 'Sesi tidak valid atau telah kedaluwarsa. Silakan login kembali.' });
+      }
+    }
+
+    const allowHeader =
+      options.allowHeaderAuth !== undefined
+        ? Boolean(options.allowHeaderAuth)
+        : process.env.NODE_ENV !== 'production' && process.env.ALLOW_HEADER_AUTH !== 'false';
+    if (!allowHeader) {
+      return res.status(401).json({ error: 'Autentikasi sesi diperlukan.' });
+    }
+    return actorMiddleware(req, res, next);
+  }));
+
+  api.get('/auth/me', (req, res) => {
+    res.json({ actor: req.actor });
+  });
+
+  api.post('/auth/users', asyncHandler(async (req, res) => {
+    const user = await authSvc.createUser(pool, req.actor, req.body || {});
+    res.status(201).json({ user });
+  }));
+
+  api.post('/auth/mfa/setup', asyncHandler(async (req, res) => {
+    const data = await authSvc.setupMfa(pool, req.actor);
+    res.json(data);
+  }));
+
+  api.post('/auth/mfa/verify', asyncHandler(async (req, res) => {
+    const data = await authSvc.verifyAndEnableMfa(pool, req.actor, req.body && req.body.totp_code);
+    res.json(data);
+  }));
 
   // Configurable workflow stages
   api.get('/stages', asyncHandler(async (req, res) => {
@@ -63,6 +159,14 @@ function createApp(pool) {
 
   api.get('/samples/:sampleId/timeline', asyncHandler(async (req, res) => {
     const timeline = await wf.getSampleTimeline(pool, req.actor, req.params.sampleId);
+    if (timeline && timeline.sample && timeline.sample.patient) {
+      await compSvc.logPiiRead(pool, req.actor, {
+        endpoint: 'GET /api/v1/samples/:sampleId/timeline',
+        entityId: String(timeline.sample.patient.patient_uuid || req.params.sampleId),
+        count: 1,
+        details: { sample_id: timeline.sample.sample_id }
+      });
+    }
     res.json(timeline);
   }));
 
@@ -486,6 +590,13 @@ function createApp(pool) {
 
   api.get('/master/samples', asyncHandler(async (req, res) => {
     const data = await analyticsSvc.searchMasterSamples(pool, req.actor, req.query || {});
+    if (data.rows && data.rows.length > 0 && data.rows[0].patient_name !== undefined) {
+      await compSvc.logPiiRead(pool, req.actor, {
+        endpoint: 'GET /api/v1/master/samples',
+        entityId: 'patients_pii:master_search',
+        count: data.rows.length
+      });
+    }
     res.json(data);
   }));
 
@@ -510,6 +621,37 @@ function createApp(pool) {
   api.delete('/master/views/:viewId', asyncHandler(async (req, res) => {
     const result = await analyticsSvc.deleteSavedView(pool, req.actor, req.params.viewId);
     res.json(result);
+  }));
+
+  // ---- Phase 10: UU PDP Compliance, Consent/Retention, Two-Person Anonymization & Access Review ----
+  api.get('/compliance/patients', asyncHandler(async (req, res) => {
+    const patients = await compSvc.listPatientsCompliance(pool, req.actor, { limit: req.query.limit });
+    res.json({ patients });
+  }));
+
+  api.patch('/compliance/patients/:patientUuid/consent', asyncHandler(async (req, res) => {
+    const updated = await compSvc.updatePatientConsent(pool, req.actor, req.params.patientUuid, req.body || {});
+    res.json({ patient: updated });
+  }));
+
+  api.get('/compliance/deletion-requests', asyncHandler(async (req, res) => {
+    const requests = await compSvc.listDeletionRequests(pool, req.actor);
+    res.json({ requests });
+  }));
+
+  api.post('/compliance/deletion-requests', asyncHandler(async (req, res) => {
+    const request = await compSvc.createDeletionRequest(pool, req.actor, req.body || {});
+    res.status(201).json({ request });
+  }));
+
+  api.post('/compliance/deletion-requests/:requestId/decide', asyncHandler(async (req, res) => {
+    const request = await compSvc.decideDeletionRequest(pool, req.actor, req.params.requestId, req.body || {});
+    res.json({ request });
+  }));
+
+  api.get('/compliance/access-review', asyncHandler(async (req, res) => {
+    const report = await compSvc.getAccessReviewReport(pool, req.actor);
+    res.json(report);
   }));
 
   app.use('/api/v1', api);

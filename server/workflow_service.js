@@ -3,6 +3,7 @@
 const contracts = require('../js/contracts.js');
 const { withTransaction } = require('./db.js');
 const { recordAudit } = require('./audit.js');
+const { encryptJson, getKeyVersion } = require('./crypto_pii.js');
 const {
   canViewPii,
   canWriteWorkflow,
@@ -318,16 +319,23 @@ async function createSample(pool, actor, input) {
       throw new ServiceError(400, `Tahapan awal "${initialStageKey || 'default'}" tidak aktif atau tidak ditemukan.`);
     }
 
+    const piiEnc = encryptJson({
+      full_name: patientName,
+      date_of_birth: patient.date_of_birth || null,
+      address: patient.address || null
+    });
     const { rows: piiRows } = await client.query(
-      `INSERT INTO patients_pii (full_name, date_of_birth, sex, address, external_ref)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO patients_pii (full_name, date_of_birth, sex, address, external_ref, pii_encrypted_payload, pii_key_version)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING patient_uuid, full_name, date_of_birth, sex, address`,
       [
         patientName,
         patient.date_of_birth || null,
         patient.sex || null,
         patient.address || null,
-        patient.external_ref || null
+        patient.external_ref || null,
+        piiEnc,
+        getKeyVersion()
       ]
     );
     const patientUuid = piiRows[0].patient_uuid;
