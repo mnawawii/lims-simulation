@@ -230,6 +230,7 @@
   <script src="js/imports_ui.js"></script>
   <script src="js/sop_ui.js"></script>
   <script src="js/inventory_ui.js"></script>
+  <script src="js/dashboard_search_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -243,6 +244,7 @@
       const IMP = window.LimsImportsUI;
       const SOP = window.LimsSopUI;
       const INV = window.LimsInventoryUI;
+      const AN = window.LimsAnalyticsUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -297,6 +299,8 @@
 
       const NAV = {
         'Beranda': 'M3 11l9-8 9 8v10H3z',
+        'Dasbor & Notifikasi': 'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
+        'Tabel Master & Ekspor': 'M3 5h18M3 10h18M3 15h18M3 20h18M8 5v15M16 5v15',
         'Papan Status': 'M3 4h5v16H3zM10 4h5v11h-5zM17 4h4v14h-4z',
         'Antrean Keputusan': 'M12 3l9 16H3l9-16zm0 6v4m0 3h.01',
         'Silsilah Sampel': 'M12 3v6m0 0l-6 6m6-6l6 6M6 15v6M18 15v6',
@@ -575,6 +579,14 @@
 
         'Inventaris & Alat'() {
           return INV.renderInventoryView(role);
+        },
+
+        'Dasbor & Notifikasi'() {
+          return AN.renderDashboardView(role);
+        },
+
+        'Tabel Master & Ekspor'() {
+          return AN.renderMasterView(role);
         },
 
         Registrasi() {
@@ -904,6 +916,10 @@
           SOP.loadAll(role).then(() => draw());
         } else if (INV && targetPage === 'Inventaris & Alat') {
           INV.loadAll(role).then(() => draw());
+        } else if (AN && targetPage === 'Dasbor & Notifikasi') {
+          AN.loadDashboard(role).then(() => draw());
+        } else if (AN && targetPage === 'Tabel Master & Ekspor') {
+          AN.loadMaster(role).then(() => draw());
         }
       }
 
@@ -919,6 +935,10 @@
       });
 
       document.addEventListener('change', e => {
+        if (e.target.dataset && e.target.dataset.anCol && AN) {
+          AN.handleColumnToggle(e.target.dataset.anCol, e.target.checked, () => draw());
+          return;
+        }
         if (e.target.dataset && e.target.dataset.qcChange === 'proc' && QC) {
           QC.handleProcedureChange(e.target.value, () => draw());
           return;
@@ -960,6 +980,11 @@
       });
 
       document.addEventListener('click', e => {
+        const anEl = e.target.closest('[data-an]');
+        if (anEl && AN) {
+          AN.handleAction(anEl.dataset.an, role, () => draw());
+          return;
+        }
         const invEl = e.target.closest('[data-inv]');
         if (invEl && INV) {
           INV.handleAction(invEl.dataset.inv, role, () => draw());
