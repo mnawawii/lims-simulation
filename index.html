@@ -225,6 +225,7 @@
   <script src="js/lims_core.js"></script>
   <script src="js/workflow_ui.js"></script>
   <script src="js/lineage_storage_ui.js"></script>
+  <script src="js/qc_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -233,6 +234,7 @@
       const L = window.LimsCore;
       const W = window.LimsWorkflowUI;
       const LS = window.LimsLineageStorageUI;
+      const QC = window.LimsQcUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -291,6 +293,7 @@
         'Antrean Keputusan': 'M12 3l9 16H3l9-16zm0 6v4m0 3h.01',
         'Silsilah Sampel': 'M12 3v6m0 0l-6 6m6-6l6 6M6 15v6M18 15v6',
         'Peta Penyimpanan': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+        'QC & Kontrol': 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
         'Tahapan Workflow': 'M4 6h4v4H4zM10 10h4v4h-4zM16 14h4v4h-4z',
         'Registrasi': 'M12 5v14M5 12h14',
         'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
@@ -540,6 +543,10 @@
 
         'Peta Penyimpanan'() {
           return LS.renderStorageView(role);
+        },
+
+        'QC & Kontrol'() {
+          return QC.renderQcView(role);
         },
 
         Registrasi() {
@@ -859,6 +866,8 @@
           LS.loadStorage(role).then(() => draw());
         } else if (LS && targetPage === 'Silsilah Sampel') {
           LS.loadSampleLineage(role).then(() => draw());
+        } else if (QC && targetPage === 'QC & Kontrol') {
+          QC.loadAll(role).then(() => draw());
         }
       }
 
@@ -874,6 +883,10 @@
       });
 
       document.addEventListener('change', e => {
+        if (e.target.dataset && e.target.dataset.qcChange === 'proc' && QC) {
+          QC.handleProcedureChange(e.target.value, () => draw());
+          return;
+        }
         if (e.target.id === 'top') {
           query = e.target.value;
           page = 'Pencarian';
@@ -903,6 +916,11 @@
       });
 
       document.addEventListener('click', e => {
+        const qcEl = e.target.closest('[data-qc]');
+        if (qcEl && QC) {
+          QC.handleAction(qcEl.dataset.qc, role, () => draw());
+          return;
+        }
         const lsEl = e.target.closest('[data-ls]');
         if (lsEl && LS) {
           LS.handleAction(
