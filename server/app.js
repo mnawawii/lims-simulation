@@ -2,8 +2,11 @@
 
 const path = require('node:path');
 const express = require('express');
-const { actorMiddleware, VALID_ROLES, ROLE_LABELS } = require('./rbac.js');
+const { actorMiddleware, VALID_ROLES, ROLE_LABELS, isResearcher } = require('./rbac.js');
 const wf = require('./workflow_service.js');
+const ls = require('./lineage_storage_service.js');
+const labelsSvc = require('./labels_service.js');
+const { recordAudit } = require('./audit.js');
 
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -17,7 +20,7 @@ function createApp(pool) {
 
   app.get('/api/v1/health', asyncHandler(async (_req, res) => {
     await pool.query('SELECT 1');
-    res.json({ ok: true, service: 'lims-target', phase: 2, roles: VALID_ROLES, role_labels: ROLE_LABELS });
+    res.json({ ok: true, service: 'lims-target', phase: 3, roles: VALID_ROLES, role_labels: ROLE_LABELS });
   }));
 
   // API v1 router with RBAC actor extraction
@@ -83,6 +86,129 @@ function createApp(pool) {
   api.get('/audit', asyncHandler(async (req, res) => {
     const events = await wf.listAuditEvents(pool, req.actor, { limit: req.query.limit });
     res.json({ events });
+  }));
+
+  // ---- Phase 3: Configurable Storage Hierarchy ----
+  api.get('/storage/hierarchy', asyncHandler(async (_req, res) => {
+    const hierarchy = await ls.getStorageHierarchy(pool);
+    res.json(hierarchy);
+  }));
+
+  api.post('/storage/freezers', asyncHandler(async (req, res) => {
+    const freezer = await ls.createFreezer(pool, req.actor, req.body || {});
+    res.status(201).json({ freezer });
+  }));
+
+  api.post('/storage/shelves', asyncHandler(async (req, res) => {
+    const shelf = await ls.createShelf(pool, req.actor, req.body || {});
+    res.status(201).json({ shelf });
+  }));
+
+  api.post('/storage/boxes', asyncHandler(async (req, res) => {
+    const box = await ls.createBox(pool, req.actor, req.body || {});
+    res.status(201).json({ box });
+  }));
+
+  api.get('/storage/boxes/:boxRef/map', asyncHandler(async (req, res) => {
+    const map = await ls.getBoxMap(pool, req.actor, req.params.boxRef);
+    res.json(map);
+  }));
+
+  // ---- Phase 3: Parent-Child Lineage & Physical Item Operations ----
+  api.get('/samples/:sampleId/lineage', asyncHandler(async (req, res) => {
+    const lineage = await ls.getSampleLineage(pool, req.actor, req.params.sampleId);
+    res.json(lineage);
+  }));
+
+  api.get('/items/scan/:code', asyncHandler(async (req, res) => {
+    const result = await ls.scanCode(pool, req.actor, req.params.code);
+    res.json(result);
+  }));
+
+  api.get('/items/:itemRef/lineage', asyncHandler(async (req, res) => {
+    const lineage = await ls.getItemLineage(pool, req.actor, req.params.itemRef);
+    res.json(lineage);
+  }));
+
+  api.post('/items', asyncHandler(async (req, res) => {
+    const item = await ls.createItem(pool, req.actor, req.body || {});
+    res.status(201).json({ item });
+  }));
+
+  api.post('/items/:itemRef/split-abc', asyncHandler(async (req, res) => {
+    const resSplit = await ls.splitDecontaminationABC(pool, req.actor, req.params.itemRef, req.body || {});
+    res.status(201).json(resSplit);
+  }));
+
+  api.post('/items/:itemRef/checkout', asyncHandler(async (req, res) => {
+    const item = await ls.checkoutItem(pool, req.actor, req.params.itemRef, req.body || {});
+    res.json({ item });
+  }));
+
+  api.post('/items/:itemRef/return', asyncHandler(async (req, res) => {
+    const item = await ls.returnItem(pool, req.actor, req.params.itemRef, req.body || {});
+    res.json({ item });
+  }));
+
+  api.post('/items/:itemRef/move', asyncHandler(async (req, res) => {
+    const item = await ls.placeOrMoveItem(pool, req.actor, req.params.itemRef, req.body || {});
+    res.json({ item });
+  }));
+
+  // ---- Phase 3: Printable Pseudonymous QR PDF Labels ----
+  api.get('/labels/presets', (_req, res) => {
+    res.json({ presets: Object.values(labelsSvc.LABEL_PRESETS) });
+  });
+
+  api.post('/labels/pdf', asyncHandler(async (req, res) => {
+    const { preset = 'cryotube_38x19', item_codes = [], box_codes = [] } = req.body || {};
+    const labels = [];
+
+    for (const code of (Array.isArray(item_codes) ? item_codes : [])) {
+      const scan = await ls.scanCode(pool, req.actor, code);
+      if (scan.kind === 'item') {
+        const it = scan.item;
+        labels.push({
+          code: it.item_code,
+          subtitle: it.item_type_label,
+          location: it.box_code ? `${it.box_code} · ${it.grid_position || ''}`.trim() : 'Unassigned'
+        });
+      }
+    }
+
+    for (const bcode of (Array.isArray(box_codes) ? box_codes : [])) {
+      const bm = await ls.getBoxMap(pool, req.actor, bcode);
+      labels.push({
+        code: bm.box.box_code,
+        subtitle: bm.box.label,
+        location: `${bm.box.freezer_code} / ${bm.box.shelf_code} (${bm.box.rows_count}x${bm.box.cols_count})`
+      });
+    }
+
+    if (labels.length === 0) {
+      throw new wf.ServiceError(400, 'Pilih minimal satu item_codes atau box_codes untuk mencetak label PDF.');
+    }
+
+    const pdfBuffer = await labelsSvc.generateLabelsPdfBuffer({ preset, labels });
+
+    // Audit label print (pseudonymous codes only)
+    const client = await pool.connect();
+    try {
+      await recordAudit(client, {
+        actorId: req.actor.id,
+        actorRole: req.actor.role,
+        action: 'LABEL_PRINT_PDF',
+        entityType: 'label_batch',
+        entityId: labels.map((l) => l.code).slice(0, 5).join(','),
+        after: { preset, count: labels.length, masked: isResearcher(req.actor.role) }
+      });
+    } finally {
+      client.release();
+    }
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="lims_labels_${preset}.pdf"`);
+    res.send(pdfBuffer);
   }));
 
   app.use('/api/v1', api);
