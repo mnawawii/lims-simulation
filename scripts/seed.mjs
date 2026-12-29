@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { createPool } = require('../server/db.js');
 const wf = require('../server/workflow_service.js');
+const ls = require('../server/lineage_storage_service.js');
 
 const SEED_ACTOR = { id: 'seed-bot', role: 'admin' };
 const LAB_ACTOR = { id: 'Petugas Sintetis A', role: 'lab_technician' };
@@ -299,10 +300,126 @@ export async function runSeed(databaseUrl = process.env.DATABASE_URL) {
       inserted++;
     }
 
-    return { total: specs.length, inserted, skipped };
+    // Phase 3: idempotently seed physical items & parent-child lineage matching each sample's stage
+    const lineageStats = await seedLineageForSamples(pool);
+
+    return { total: specs.length, inserted, skipped, lineage: lineageStats };
   } finally {
     await pool.end();
   }
+}
+
+async function seedLineageForSamples(pool) {
+  const { rows: samples } = await pool.query(
+    'SELECT sample_id, current_stage_key FROM samples ORDER BY sample_id ASC'
+  );
+  const stageRank = {
+    received: 1,
+    decontamination: 2,
+    xpert: 3,
+    extraction: 4,
+    pcr: 5,
+    library_prep: 6,
+    sequencing: 7,
+    analysis: 8,
+    completed: 9,
+    stopped: 3
+  };
+  let itemsCreated = 0;
+  let samplesSkipped = 0;
+  let decBoxToggle = 0;
+
+  for (const s of samples) {
+    const existing = await pool.query(
+      'SELECT 1 FROM biospecimen_items WHERE sample_id = $1 LIMIT 1',
+      [s.sample_id]
+    );
+    if (existing.rows.length > 0) {
+      samplesSkipped++;
+      continue;
+    }
+
+    const rank = stageRank[s.current_stage_key] || 1;
+    // 1. Root sputum
+    const sputum = await ls.createItem(pool, SEED_ACTOR, {
+      sample_id: s.sample_id,
+      item_type: 'sputum',
+      volume_ul: 3000,
+      box_code: 'BOX-SPT-001',
+      notes: 'Sputum primer diterima'
+    });
+    itemsCreated++;
+
+    if (rank >= 2) {
+      // 2. Decontamination split into 3 screw tubes A, B, C (distribute across BOX-DEC-001 & BOX-DEC-002)
+      const targetDecBox = decBoxToggle < 24 ? 'BOX-DEC-001' : 'BOX-DEC-002';
+      decBoxToggle++;
+      const splitRes = await ls.splitDecontaminationABC(pool, LAB_ACTOR, sputum.item_id, {
+        box_code: targetDecBox,
+        volume_ul: 500
+      });
+      itemsCreated += 3;
+
+      const tubeA = splitRes.tubes.find((t) => t.item_type === 'tube_a');
+      const tubeB = splitRes.tubes.find((t) => t.item_type === 'tube_b');
+
+      // Tube A used for Xpert if rank >= 3
+      if (rank >= 3 && tubeA) {
+        await ls.checkoutItem(pool, LAB_ACTOR, tubeA.item_id, { reason: 'Uji Xpert MTB/RIF Ultra' });
+        await ls.returnItem(pool, LAB_ACTOR, tubeA.item_id, {
+          volume_used_ul: 500,
+          increment_freeze_thaw: false,
+          reason: 'Habis dipakai untuk cartridge Xpert MTB/RIF Ultra'
+        });
+      }
+
+      // Tube B -> DNA extract if rank >= 4
+      if (rank >= 4 && tubeB) {
+        await ls.checkoutItem(pool, LAB_ACTOR, tubeB.item_id, { reason: 'Ekstraksi DNA dari tabung B' });
+        await ls.returnItem(pool, LAB_ACTOR, tubeB.item_id, {
+          volume_used_ul: 250,
+          increment_freeze_thaw: true,
+          reason: 'Sisa tabung B dikembalikan setelah ekstraksi DNA'
+        });
+        const dna = await ls.createItem(pool, LAB_ACTOR, {
+          sample_id: s.sample_id,
+          parent_item_id: tubeB.item_id,
+          item_type: 'dna_extract',
+          volume_ul: 100,
+          box_code: 'BOX-DNA-001',
+          notes: 'Ekstrak DNA dari tabung B (tabung C cadangan)'
+        });
+        itemsCreated++;
+
+        // DNA -> PCR product if rank >= 5
+        if (rank >= 5) {
+          const pcr = await ls.createItem(pool, LAB_ACTOR, {
+            sample_id: s.sample_id,
+            parent_item_id: dna.item_id,
+            item_type: 'pcr_product',
+            volume_ul: 50,
+            box_code: 'BOX-LIB-001',
+            notes: 'Amplikon PCR target TB'
+          });
+          itemsCreated++;
+
+          // PCR -> Library if rank >= 6
+          if (rank >= 6) {
+            await ls.createItem(pool, LAB_ACTOR, {
+              sample_id: s.sample_id,
+              parent_item_id: pcr.item_id,
+              item_type: 'library',
+              volume_ul: 30,
+              box_code: 'BOX-LIB-001',
+              notes: 'Library siap sequencing'
+            });
+            itemsCreated++;
+          }
+        }
+      }
+    }
+  }
+  return { itemsCreated, samplesSkipped };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
