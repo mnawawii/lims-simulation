@@ -188,7 +188,11 @@ async function getDashboardSummary(pool, actor) {
     })),
     turnaround_times: {
       per_stage: tatSummary.per_stage,
-      end_to_end: tatSummary.end_to_end
+      end_to_end: {
+        completed_samples: tatSummary.end_to_end_completed_count || 0,
+        avg_days: tatSummary.end_to_end_avg_days || 0,
+        avg_hours: tatSummary.end_to_end_avg_days ? Number((tatSummary.end_to_end_avg_days * 24).toFixed(1)) : 0
+      }
     },
     qc: {
       total_evaluations: Number(qcE.total_evaluations),
@@ -234,13 +238,17 @@ async function listNotifications(pool, actor, { includeAcknowledged = false } = 
   }
 
   for (const s of tatSummary.stuck_samples || []) {
-    const key = `stuck:${s.sample_id}:${s.stage_key}`;
+    const stKey = s.current_stage_key || s.stage_key || 'unknown';
+    const stLabel = s.current_stage_label || s.stage_label || stKey;
+    const elapsedDays = s.current_stage_elapsed_days ?? 0;
+    const thresholdDays = s.stuck_threshold_days ?? 0;
+    const key = `stuck:${s.sample_id}:${stKey}`;
     items.push({
       notif_key: key,
       category: 'stuck_sample',
       severity: 'warn',
       title: `Sampel tertahan: ${s.sample_id}`,
-      message: `Di tahap ${s.stage_label || s.stage_key} selama ${s.hours_in_stage} jam (batas SLA ${s.stuck_threshold_hours} jam).`,
+      message: `Di tahap ${stLabel} selama ${elapsedDays} hari (batas SLA ${thresholdDays} hari).`,
       entity_ref: s.sample_id,
       acknowledged: ackMap.has(key),
       acknowledged_at: ackMap.get(key) || null
