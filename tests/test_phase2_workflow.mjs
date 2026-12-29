@@ -30,15 +30,15 @@ async function api(path, { method = 'GET', role = 'lab_technician', user = 'Test
 }
 
 test.before(async () => {
-  // Clean reset via down -> up -> down -> up to verify reversibility on test DB
+  // Clean reset via down(all) -> up -> down(all) -> up to verify reversibility on test DB
   try {
-    await runMigrations('down', TEST_DB_URL);
+    await runMigrations('down', TEST_DB_URL, { all: true });
   } catch {
     // ignore if fresh DB
   }
   const up1 = await runMigrations('up', TEST_DB_URL);
   assert.ok(up1.executed.includes('001_workflow_stages'), 'UP migration must execute');
-  const down1 = await runMigrations('down', TEST_DB_URL);
+  const down1 = await runMigrations('down', TEST_DB_URL, { all: true });
   assert.ok(down1.reverted.includes('001_workflow_stages'), 'DOWN migration must revert');
   const up2 = await runMigrations('up', TEST_DB_URL);
   assert.ok(up2.executed.includes('001_workflow_stages'), 'Re-applying UP migration must succeed');

@@ -30,7 +30,7 @@ async function ensureMigrationsTable(client) {
   `);
 }
 
-export async function runMigrations(direction = 'up', databaseUrl = process.env.DATABASE_URL) {
+export async function runMigrations(direction = 'up', databaseUrl = process.env.DATABASE_URL, opts = {}) {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is required to run migrations.');
   }
@@ -68,6 +68,7 @@ export async function runMigrations(direction = 'up', databaseUrl = process.env.
     if (direction === 'down') {
       const files = listMigrationFiles('down').reverse();
       const reverted = [];
+      const revertAll = Boolean(opts.all) || process.argv.includes('--all');
       for (const m of files) {
         if (!applied.has(m.id)) continue;
         const sql = fs.readFileSync(m.fullPath, 'utf8');
@@ -81,8 +82,7 @@ export async function runMigrations(direction = 'up', databaseUrl = process.env.
           await client.query('ROLLBACK');
           throw new Error(`Migration DOWN failed for ${m.id}: ${err.message}`);
         }
-        // Revert one migration per `down` invocation unless --all is passed
-        if (!process.argv.includes('--all')) break;
+        if (!revertAll) break;
       }
       return { reverted };
     }

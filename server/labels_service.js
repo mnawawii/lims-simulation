@@ -56,21 +56,21 @@ async function generateLabelsPdfBuffer({ preset = 'cryotube_38x19', labels = [] 
     if (!cfg.sheet) {
       const w = cfg.widthMm * MM_TO_PT;
       const h = cfg.heightMm * MM_TO_PT;
-      const pad = 2.5 * MM_TO_PT;
-      const qrSize = Math.min(h - pad * 2, w * 0.36);
+      const pad = 1.8 * MM_TO_PT;
+      const qrSize = Math.min(h - pad * 2, w * 0.34);
 
       safeLabels.forEach((lbl, idx) => {
         doc.addPage({ size: [w, h], margin: 0 });
         doc.image(qrBuffers[idx], pad, (h - qrSize) / 2, { width: qrSize, height: qrSize });
-        const textX = pad + qrSize + 2 * MM_TO_PT;
+        const textX = pad + qrSize + 1.8 * MM_TO_PT;
         const textW = w - textX - pad;
-        const fontSize = cfg.heightMm <= 14 ? 6 : 7.5;
-        doc.font('Helvetica-Bold').fontSize(fontSize).text(lbl.code, textX, pad, { width: textW, lineBreak: false });
+        const fontSize = cfg.heightMm <= 14 ? 4.5 : (cfg.widthMm <= 40 ? 5.0 : 7.5);
+        doc.font('Helvetica-Bold').fontSize(fontSize).text(lbl.code, textX, pad, { width: textW });
         if (lbl.subtitle) {
-          doc.font('Helvetica').fontSize(fontSize - 1.2).text(lbl.subtitle, textX, pad + fontSize + 1.5, { width: textW, lineBreak: false });
+          doc.font('Helvetica').fontSize(fontSize - 0.8).text(lbl.subtitle, textX, pad + fontSize + 2.5, { width: textW });
         }
         if (lbl.location) {
-          doc.font('Helvetica').fontSize(fontSize - 1.5).text(lbl.location, textX, pad + (fontSize + 1.5) * 2, { width: textW, lineBreak: false });
+          doc.font('Helvetica').fontSize(fontSize - 1.0).text(lbl.location, textX, pad + (fontSize + 2.5) * 2, { width: textW });
         }
       });
     } else {
