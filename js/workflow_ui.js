@@ -90,6 +90,7 @@
     queue: null,
     stages: null,
     timeline: null,
+    sampleResults: null,
     selectedSampleId: '',
     loading: false,
     error: '',
@@ -155,12 +156,14 @@
     state.error = '';
     state.selectedSampleId = sampleId;
     try {
-      const [tl, stagesRes] = await Promise.all([
+      const [tl, stagesRes, resData] = await Promise.all([
         apiFetch('/samples/' + encodeURIComponent(sampleId) + '/timeline', uiRole),
-        apiFetch('/stages', uiRole)
+        apiFetch('/stages', uiRole),
+        apiFetch('/samples/' + encodeURIComponent(sampleId) + '/results', uiRole).catch(() => null)
       ]);
       state.timeline = tl;
       state.stages = stagesRes.stages;
+      state.sampleResults = resData;
     } catch (err) {
       state.error = err.message;
     } finally {
@@ -461,6 +464,7 @@
         <button type="button" class="p" data-ls="open_sample_lineage:${E(s.sample_id)}">Lihat Silsilah (Lineage)</button>
       </div>` +
       piiCard +
+      (root.LimsImportsUI ? root.LimsImportsUI.renderSampleResultsCards(state.sampleResults) : '') +
       actionCard +
       `<section><h2>Riwayat Tahapan (Date Received & Date Processed)</h2>
         <table><thead><tr><th>Tahapan</th><th>Tgl Diterima</th><th>Tgl Diproses</th><th>Durasi</th><th>Operator</th><th>Hasil</th><th>Catatan</th></tr></thead><tbody>${histRows}</tbody></table>

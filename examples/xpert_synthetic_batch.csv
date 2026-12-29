@@ -1,0 +1,5 @@
+Sample ID,Test Result,MTB Result,RIF Resistance,SPC Ct,Assay,Test Date,Instrument SN
+SYN-TB-0029,MTB Detected High; RIF Resistance Detected,MTB Detected High,Detected,24.8,Xpert MTB/RIF Ultra,2026-04-12,GX-SYN-001
+SYN-TB-0033,MTB Detected Medium; RIF Resistance Not Detected,MTB Detected Medium,Not Detected,26.1,Xpert MTB/RIF Ultra,2026-04-12,GX-SYN-001
+SYN-TB-0037,MTB Not Detected,MTB Not Detected,N/A,25.4,Xpert MTB/RIF Ultra,2026-04-12,GX-SYN-001
+SYN-UNMATCHED-999,MTB Detected Low; RIF Resistance Not Detected,MTB Detected Low,Not Detected,27.0,Xpert MTB/RIF Ultra,2026-04-12,GX-SYN-001

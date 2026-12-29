@@ -227,6 +227,7 @@
   <script src="js/lineage_storage_ui.js"></script>
   <script src="js/qc_ui.js"></script>
   <script src="js/sequencing_ui.js"></script>
+  <script src="js/imports_ui.js"></script>
   <script>
     (function () {
       'use strict';
@@ -237,6 +238,7 @@
       const LS = window.LimsLineageStorageUI;
       const QC = window.LimsQcUI;
       const SEQ = window.LimsSequencingUI;
+      const IMP = window.LimsImportsUI;
       const $ = id => document.getElementById(id);
       const E = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -297,6 +299,7 @@
         'Peta Penyimpanan': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
         'QC & Kontrol': 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
         'Batch & Sequencing': 'M4 5h16v4H4zM4 11h16v4H4zM4 17h10v3H4z',
+        'Impor Hasil': 'M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2',
         'Tahapan Workflow': 'M4 6h4v4H4zM10 10h4v4h-4zM16 14h4v4h-4z',
         'Registrasi': 'M12 5v14M5 12h14',
         'Penyimpanan': 'M5 3h14v18H5zM5 10h14',
@@ -554,6 +557,10 @@
 
         'Batch & Sequencing'() {
           return SEQ.renderSequencingView(role);
+        },
+
+        'Impor Hasil'() {
+          return IMP.renderImportsView(role);
         },
 
         Registrasi() {
@@ -877,6 +884,8 @@
           QC.loadAll(role).then(() => draw());
         } else if (SEQ && targetPage === 'Batch & Sequencing') {
           SEQ.loadAll(role).then(() => draw());
+        } else if (IMP && targetPage === 'Impor Hasil') {
+          IMP.loadJobs(role).then(() => draw());
         }
       }
 
@@ -894,6 +903,14 @@
       document.addEventListener('change', e => {
         if (e.target.dataset && e.target.dataset.qcChange === 'proc' && QC) {
           QC.handleProcedureChange(e.target.value, () => draw());
+          return;
+        }
+        if (e.target.dataset && e.target.dataset.impChange === 'type' && IMP) {
+          IMP.handleTypeChange(e.target.value, () => draw());
+          return;
+        }
+        if (e.target.id === 'imp_file' && e.target.files && e.target.files[0] && IMP) {
+          IMP.handleFileSelected(e.target.files[0], role, () => draw());
           return;
         }
         if (e.target.id === 'top') {
@@ -925,6 +942,11 @@
       });
 
       document.addEventListener('click', e => {
+        const impEl = e.target.closest('[data-imp]');
+        if (impEl && IMP) {
+          IMP.handleAction(impEl.dataset.imp, role, () => draw());
+          return;
+        }
         const seqEl = e.target.closest('[data-seq]');
         if (seqEl && SEQ) {
           SEQ.handleAction(seqEl.dataset.seq, role, () => draw());
